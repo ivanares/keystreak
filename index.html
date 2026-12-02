@@ -261,6 +261,24 @@ body.pm-open .tabbar{display:none}
   .pm-side{margin-top:0}
 }
 /* trainer */
+.tr .tr-inner{max-width:1000px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.tr-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:stretch}
+.tr-full{grid-column:1/-1}
+@media (min-width:740px), (orientation:landscape) and (min-width:600px){ .tr-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.tr-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.tr-ic{font-size:30px;line-height:1}
+.tr-center{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tr-sum{display:flex;flex-direction:column;justify-content:center}
+.tr-notes{font-weight:600;letter-spacing:.02em}
+.tr-msg{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:600;margin-top:8px;line-height:1.3}
+.tr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start}
+.tr-rec{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.tr-rec:first-of-type{border-top:0}
+.chips.compact{gap:6px}
+.chips.compact .chip{padding:6px 11px;font-size:13px;min-width:42px}
+.tr .pk{height:clamp(110px,24vh,210px)}
+@media (min-width:740px){ .tr .staff{max-width:460px} }
+.tr-heard{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface2);color:var(--accent);white-space:nowrap}
 .tr-inner{gap:14px}
 .tr-card{display:grid;gap:4px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;color:var(--text);font:inherit;cursor:pointer;box-shadow:var(--shadow)}
 .tr-card b{font-size:16px}
@@ -377,7 +395,8 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3};
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3,
+  noteNames: /^(es|fr|it|pt|ca|gl|ro)\b/i.test(navigator.language || '') ? 'solfege' : 'letters', noteBoth:false};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 // pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
 // Sessions refer to pieces by name; a piece only gets a record once you set its status/target or add it yourself.
@@ -1160,7 +1179,7 @@ function routineFinish(endAt, sound){
 // Playing a note with no timer running starts an automatic session; a quiet spell ends and logs it.
 const MIDI_LS = 'keystreak.midi';
 const midiSupported = () => 'requestMIDIAccess' in navigator;
-const MIDI = {access:null, names:[], lastSave:0, err:''};
+const MIDI = {access:null, names:[], lastSave:0, err:'', lastOn:{}, heard:null};
 async function midiConnect(fromTap){
   try {
     MIDI.access = await navigator.requestMIDIAccess();
@@ -1177,6 +1196,7 @@ function midiDisconnect(){
   try { localStorage.removeItem(MIDI_LS); } catch(e){}
   render();
 }
+const heardText = () => MIDI.heard ? `Last note: <b>${noteName(MIDI.heard.n)}</b> · velocity ${MIDI.heard.v} · channel ${MIDI.heard.ch}${MIDI.heard.port ? ' · ' + esc(MIDI.heard.port) : ''}` : 'Play a key to test the connection.';
 function midiBind(){
   if (!MIDI.access) return;
   MIDI.names = [];
@@ -1190,6 +1210,12 @@ const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length 
 function midiMsg(e){
   const [st, n, v] = e.data, type = st & 0xf0;
   const perfT = e.timeStamp || performance.now(), epoch = Date.now() - (performance.now() - perfT);
+  if (type === 0x90 && v > 0) {
+    const prev = MIDI.lastOn[n]; MIDI.lastOn[n] = perfT;
+    if (prev !== undefined && Math.abs(perfT - prev) < 40) return; // same key reported twice: count it once
+    MIDI.heard = {n, v, ch: (st & 0x0f) + 1, port: (e.target && e.target.name) || (e.currentTarget && e.currentTarget.name) || '', t: Date.now()};
+    const hd = document.getElementById('midiHeard'); if (hd) hd.innerHTML = heardText();
+  }
   if (TR.open) { if (type === 0x90 && v > 0) trNote(n, v, perfT); return; }
   if (type === 0x90 && v > 0) midiNote(epoch, n, v, perfT);
   else if (type === 0x80 || (type === 0x90 && v === 0)) { if (S.timer) recPush(epoch, 0, n, 0); }
@@ -1249,6 +1275,7 @@ function midiCard(){
   if (!midiSupported()) return `<div class="card span2"><h3>Digital piano (MIDI)</h3><div class="small muted">This browser can’t talk to MIDI devices. Auto-logging works in <b>Chrome or Edge on Android, Windows, Mac or ChromeOS</b>, but not on iPhone or iPad. Tip: an Android tablet or laptop with Chrome next to the piano does the job.</div></div>`;
   return `<div class="card span2"><h3>Digital piano (MIDI)</h3>
     <div class="small" style="margin-bottom:6px"><b id="midiStatus">${esc(midiStatusText())}</b></div>
+    ${MIDI.access ? `<div class="small muted" id="midiHeard" style="margin-bottom:8px">${heardText()}</div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Connect your piano with a USB cable (or Bluetooth MIDI). When you start playing, Keystreak starts a session on its own, and logs it after a quiet spell.</div>
     <div class="row wrap">${MIDI.access ? `<button class="btn ghost" data-act="midiOff">Disconnect</button>` : `<button class="btn primary" data-act="midiOn">Connect piano</button>`}</div>
     <div class="set-row" style="margin-top:8px"><div><b>Log automatically when I play</b><div class="small muted">Off: notes are only counted during the timer</div></div><input type="checkbox" data-set="midiAuto" ${s.midiAuto ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>
@@ -1276,8 +1303,16 @@ const IDB = (() => {
   return { get: safe(k => run('readonly', s => s.get(k))), set: safe((k,v) => run('readwrite', s => s.put(v,k))),
            del: safe(k => run('readwrite', s => s.delete(k))), keys: safe(() => run('readonly', s => s.getAllKeys())) };
 })();
-const NOTE_NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const noteName = n => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+// Note names follow Settings → Note names. Solfège uses the Franco-Belgian/Spanish octave numbers (middle C = Do3).
+const NOTE_LETTERS = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const NOTE_SOLFEGE = ['Do','Do♯','Re','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
+const nameStyle = () => S.settings.noteNames === 'solfege' ? 'solfege' : 'letters';
+const otherStyle = () => nameStyle() === 'solfege' ? 'letters' : 'solfege';
+const pcIn = (pc, st) => (st === 'solfege' ? NOTE_SOLFEGE : NOTE_LETTERS)[((pc % 12) + 12) % 12];
+const fullIn = (n, st) => pcIn(n, st) + (Math.floor(n / 12) - (st === 'solfege' ? 2 : 1));
+// short = primary name only (for tight spots like key labels and chips)
+const pcName = (pc, short) => pcIn(pc, nameStyle()) + (S.settings.noteBoth && !short ? ` (${pcIn(pc, otherStyle())})` : '');
+const noteName = (n, short) => fullIn(n, nameStyle()) + (S.settings.noteBoth && !short ? ` (${fullIn(n, otherStyle())})` : '');
 const DYN = ['pp','p','mp','mf','f','ff'];
 const dynOf = v => DYN[Math.min(5, Math.floor(v / 21.4))];
 
@@ -1362,7 +1397,7 @@ function keyboardSVG(keys){
   let s = `<svg class="chart kbd" viewBox="0 0 ${W} ${H+16}" role="img" aria-label="Keys you played">`;
   whites.forEach((n,i) => { const c = keys[n-21]; s += `<rect x="${i*ww}" y="0" width="${ww-1}" height="${H}" rx="2" fill="${col(c) || '#f4f0f8'}" stroke="var(--line)"><title>${noteName(n)}: ${c}</title></rect>`; });
   whites.forEach((n,i) => { const b = n + 1; if (b <= 108 && isBlack(b)) { const c = keys[b-21]; s += `<rect x="${(i+1)*ww - ww*0.32}" y="0" width="${ww*0.64}" height="${H*0.6}" rx="1.5" fill="${col(c) || '#1b1822'}"><title>${noteName(b)}: ${c}</title></rect>`; } });
-  whites.forEach((n,i) => { if (n % 12 === 0) s += `<text x="${i*ww + 1}" y="${H+13}" style="font-size:11px">${noteName(n)}</text>`; });
+  whites.forEach((n,i) => { if (n % 12 === 0) s += `<text x="${i*ww + 1}" y="${H+13}" style="font-size:11px">${noteName(n, true)}</text>`; });
   return s + '</svg>';
 }
 
@@ -1532,8 +1567,8 @@ function synthNote(n, v = 90, when = 0, dur = 0.6){
 function pianoKeys(lo, hi, marks = {}){
   const whites = naturals(lo, hi), w = 100 / whites.length;
   let s = `<div class="pk" role="group" aria-label="Keyboard">`;
-  whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${n % 12 === 0 ? `<span>${noteName(n)}</span>` : ''}</button>`);
-  whites.forEach((n, i) => { const b = n + 1; if (b <= hi && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}"></button>`; });
+  whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${n % 12 === 0 ? `<span>${noteName(n, true)}</span>` : ''}</button>`);
+  whites.forEach((n, i) => { const b = n + 1; if (b <= hi && i < whites.length - 1 && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}"></button>`; });
   return s + '</div>';
 }
 
@@ -1580,7 +1615,7 @@ function trSave(result){
 // ---- input from the piano or the on-screen keys ----
 function trNote(n, v, perfT){
   const d = TR.d; if (!d || d.done) return;
-  TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
+  TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]); TR.heard = n;
   if (d.type === 'scale') scaleNote(d, n, v, perfT);
   else if (d.type === 'read') readNote(d, n, perfT);
   else if (d.type === 'ear') earNote(d, n);
@@ -1623,10 +1658,9 @@ function scaleAnalyse(seq, times, vels, errors){
 function scaleFinish(d){
   d.done = true;
   const a = scaleAnalyse(d.seq, d.times, d.vels, d.errors);
-  const name = `${NOTE_NAMES[d.pc]} ${d.mode}`;
-  const prev = bestDrill('scale', x => x.name === name && x.oct === d.oct);
-  trSave({type:'scale', name, oct: d.oct, score: a.score, even: a.even, dyn: a.dyn, acc: a.acc, nps: a.nps});
-  trGo('scale-result', {...d, a, name, prev});
+  const prev = bestDrill('scale', x => x.pc === d.pc && x.mode === d.mode && x.oct === d.oct);
+  trSave({type:'scale', pc: d.pc, mode: d.mode, oct: d.oct, score: a.score, even: a.even, dyn: a.dyn, acc: a.acc, nps: a.nps});
+  trGo('scale-result', {...d, a, prev});
 }
 
 // ---- note reading ----
@@ -1636,14 +1670,19 @@ function readNext(d){
   d.cur = clef; d.target = pool[rnd(pool.length)]; d.shown = performance.now();
 }
 function readNote(d, n, perfT){
-  if (n === d.target) { d.score++; d.rts.push(perfT - d.shown); trFlash(d, n, true); readNext(d); }
+  if (n === d.target) { d.score++; d.rts.push(perfT - d.shown); d.hint = ''; trFlash(d, n, true); readNext(d); }
+  else if (((n - d.target) % 12 + 12) % 12 === 0) { // right note name, other octave
+    const o = (n - d.target) / 12, written = noteName(d.target);
+    d.score++; d.octave = (d.octave || 0) + 1; d.rts.push(perfT - d.shown);
+    d.hint = `✓ ${pcName(d.target)}, though the written note is ${written}, ${Math.abs(o) === 1 ? 'one octave' : Math.abs(o) + ' octaves'} ${o > 0 ? 'lower' : 'higher'}`;
+    trFlash(d, n, true); readNext(d); }
   else { d.miss++; trFlash(d, n, false); }
 }
 function readFinish(d){
   d.done = true;
   const acc = clamp01(d.score / Math.max(1, d.score + d.miss) * 100), rt = d.rts.length ? Math.round(d.rts.reduce((a, b) => a + b, 0) / d.rts.length) : null;
   const prev = bestDrill('read', x => x.clef === d.clef);
-  trSave({type:'read', clef: d.clef, score: d.score, miss: d.miss, acc, rt});
+  trSave({type:'read', clef: d.clef, score: d.score, miss: d.miss, acc, rt, octave: d.octave || 0});
   trGo('read-result', {...d, acc, rt, prev});
 }
 
@@ -1683,105 +1722,156 @@ function trTick(){
 
 // ---- screens ----
 function trHeader(title, back){
-  return `<div class="pm-top"><span class="row" style="gap:6px;min-width:0">${back ? `<button class="btn icon ghost" data-act="trBack" aria-label="Back">${icon('left')}</button>` : ''}<h2 style="min-width:0">${title}</h2></span>
+  const heard = TR.d && !TR.d.done && TR.heard != null ? `<span class="tr-heard" title="Last note the app heard">🎹 ${noteName(TR.heard)}</span>` : '';
+  return `<div class="pm-top"><span class="row" style="gap:6px;min-width:0">${back ? `<button class="btn icon ghost" data-act="trBack" aria-label="Back">${icon('left')}</button>` : ''}<h2 style="min-width:0">${title}</h2>${heard}</span>
     <button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></div>`;
 }
 const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
+const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
+const drillLabel = x => x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
+const drillScore = x => x.type === 'scale' ? `${x.score}%` : x.type === 'read' ? `${x.score} notes` : `${x.score}/${x.total}`;
+const bestLine = (cur, prev, fmt) => prev ? (cur > prev.score ? `🎉 New best (was ${fmt(prev)})` : `Your best: ${fmt(prev)}`) : 'Your first try';
 function trainerHTML(){
   const d = TR.d, sc = TR.screen;
   let body = '';
   if (sc === 'home') {
     const st = trainStreak(), bs = bestDrill('scale'), br = bestDrill('read'), be = bestDrill('ear');
+    const recent = S.drills.slice(-6).reverse();
     body = trHeader('🎯 Train') + `
       <div class="small muted">${st.n ? `🔥 ${st.n}-day training streak${st.today ? ' · done today ✓' : ' · train today to keep it'}` : 'Short drills that sharpen one skill at a time.'}</div>
       ${hasPiano() ? '' : `<div class="nudge small">No piano connected: the games work with the on-screen keyboard. The scale checker needs a MIDI piano (Settings → Digital piano).</div>`}
-      <button class="tr-card" data-act="trSetup" data-v="scale"><b>🎼 Scale checker</b><span>Play a scale up and down: get scored on evenness, dynamics and accuracy, and find your slowest spot.</span>${bs ? `<em>Best ${bs.score}% · ${esc(bs.name)}</em>` : ''}</button>
-      <button class="tr-card" data-act="trSetup" data-v="read"><b>🎵 Note reading</b><span>A note appears on the staff: play it. As many as you can in 60 seconds.</span>${br ? `<em>Best ${br.score} notes</em>` : ''}</button>
-      <button class="tr-card" data-act="trSetup" data-v="ear"><b>👂 Ear training</b><span>Hear two notes, play back the second one. 10 intervals per round.</span>${be ? `<em>Best ${be.score}/${be.total}</em>` : ''}</button>
+      <div class="tr-cards">
+        <button class="tr-card" data-act="trSetup" data-v="scale"><span class="tr-ic">🎼</span><b>Scale checker</b><span>Play a scale up and down. Get scored on evenness, dynamics and accuracy, and find your slowest spot.</span>${bs ? `<em>Best ${bs.score}% · ${esc(scaleName(bs))}</em>` : '<em>Needs your piano</em>'}</button>
+        <button class="tr-card" data-act="trSetup" data-v="read"><span class="tr-ic">🎵</span><b>Note reading</b><span>A note appears on the staff: play it. As many as you can in 60 seconds.</span>${br ? `<em>Best ${br.score} notes</em>` : '<em>60-second rounds</em>'}</button>
+        <button class="tr-card" data-act="trSetup" data-v="ear"><span class="tr-ic">👂</span><b>Ear training</b><span>Hear two notes, play back the second one. 10 intervals per round.</span>${be ? `<em>Best ${be.score}/${be.total}</em>` : '<em>10 intervals</em>'}</button>
+      </div>
+      ${recent.length ? `<div class="card pm-card"><div class="lbl">Recent results</div>${recent.map(x => `<div class="tr-rec"><span>${drillLabel(x)}</span><span class="muted tiny">${ago(x.ts)}</span><b>${drillScore(x)}</b></div>`).join('')}</div>` : ''}
       <div class="tiny muted">Time spent here counts as practice when you close the trainer.</div>`;
   }
   else if (sc === 'scale-setup') {
-    body = trHeader('🎼 Scale checker', true) + `
-      <div class="rgrid">
-        <label class="f">Key <select id="trTonic">${NOTE_NAMES.map((nm, i) => `<option value="${i}" ${i === (TR.pc ?? 0) ? 'selected' : ''}>${nm}</option>`).join('')}</select></label>
-        <label class="f">Scale <select id="trMode">${Object.keys(SCALES).map(m => `<option ${m === (TR.mode || 'major') ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    const pc = TR.pc ?? 0, mode = TR.mode || 'major';
+    const up = scaleSeq(60 + pc, mode, 1).slice(0, SCALES[mode].length + 1).map(n => pcName(n % 12, true)).join(' ');
+    body = trHeader('🎼 Scale checker', true) + `<div class="tr-grid">
+      <div class="card pm-card">
+        <div class="lbl">Key</div>
+        <div class="chips compact">${[...Array(12).keys()].map(i => `<button class="chip ${i === pc ? 'on' : ''}" data-act="trPc" data-v="${i}">${pcName(i, true)}</button>`).join('')}</div>
+        <div class="lbl" style="margin-top:14px">Scale</div>
+        <div class="chips compact">${Object.keys(SCALES).map(m => `<button class="chip ${m === mode ? 'on' : ''}" data-act="trMode" data-v="${m}">${m}</button>`).join('')}</div>
+        <div class="lbl" style="margin-top:14px">Octaves</div>
+        <div class="seg">${[1,2].map(o => `<button class="${TR.oct === o ? 'on' : ''}" data-act="trOct" data-v="${o}">${o}</button>`).join('')}</div>
       </div>
-      <div><div class="lbl">Octaves</div><div class="seg">${[1,2].map(o => `<button class="${TR.oct === o ? 'on' : ''}" data-act="trOct" data-v="${o}">${o}</button>`).join('')}</div></div>
-      <div class="small muted">Play it up and back down with one hand, at a steady tempo you can control. Start on any octave of the key note. Wrong notes are counted; just carry on with the right one.</div>
-      ${hasPiano() ? `<button class="btn primary big" data-act="trStart" data-v="scale">Start</button>` : `<div class="nudge small">Connect your MIDI piano first (Settings → Digital piano). Tapping a screen can’t measure evenness.</div>`}`;
+      <div class="card pm-card tr-sum">
+        <div class="tiny muted">You’ll play</div>
+        <h3 style="margin:2px 0 6px">${pcName(pc)} ${mode}</h3>
+        <div class="small tr-notes">${up}${TR.oct > 1 ? ' … 2 octaves' : ''} … and back down</div>
+        <div class="small muted" style="margin:10px 0 14px">One hand, at a steady tempo you can control. Start on any ${pcName(pc, true)}. Wrong notes are counted; just carry on with the right one.</div>
+        ${hasPiano() ? `<button class="btn primary big" data-act="trStart" data-v="scale">Start</button>` : `<div class="nudge small">Connect your MIDI piano first (Settings → Digital piano). Tapping a screen can’t measure evenness.</div>`}
+      </div></div>`;
   }
   else if (sc === 'scale') {
     const total = d.seq ? d.seq.length : (SCALES[d.mode].length * d.oct * 2 + 1);
-    const lo = d.seq ? Math.min(...d.seq) - (isBlackKey(Math.min(...d.seq) - 1) ? 2 : 1) : 48 + d.pc, hi = d.seq ? Math.max(...d.seq) + 1 : lo + 12 * d.oct + 2;
+    const lo = d.seq ? Math.min(...d.seq) - (isBlackKey(Math.min(...d.seq) - 1) ? 2 : 1) : 48 + d.pc, hi = (() => { let x = d.seq ? Math.max(...d.seq) + 1 : lo + 12 * d.oct + 2; while (isBlackKey(x)) x++; return x; })();
     const marks = {...(d.seq ? {[d.seq[d.pos]]: 'target'} : {}), ...fb(d)};
-    body = trHeader(`🎼 ${NOTE_NAMES[d.pc]} ${d.mode}`, true) + `
-      <div class="tr-big">${d.seq ? `${d.pos}<small> / ${total}</small>` : `<small>Play any ${NOTE_NAMES[d.pc]} to start</small>`}</div>
-      <div class="small muted" style="text-align:center">${d.seq ? `Next: <b>${noteName(d.seq[d.pos])}</b> · ${d.pos < (total - 1) / 2 ? 'going up' : 'coming down'}` : `${d.oct} octave${d.oct > 1 ? 's' : ''}, up and down`} · wrong notes: ${d.errors}</div>
-      ${pianoKeys(Math.max(21, lo - (isBlackKey(lo) ? 1 : 0)), Math.min(108, hi), marks)}
-      <button class="btn" data-act="trStart" data-v="scale">Restart</button>`;
+    body = trHeader(`🎼 ${pcName(d.pc)} ${d.mode}`, true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center">
+        <div class="tr-big">${d.seq ? `${d.pos}<small> / ${total}</small>` : `<small>Play any ${pcName(d.pc, true)} to start</small>`}</div>
+        <div class="small muted">${d.seq ? `Next: <b>${noteName(d.seq[d.pos])}</b> · ${d.pos < (total - 1) / 2 ? 'going up' : 'coming down'}` : `${d.oct} octave${d.oct > 1 ? 's' : ''}, up and down`}</div>
+      </div>
+      <div class="card pm-card tr-center">
+        <div class="small">Wrong notes: <b>${d.errors}</b></div>
+        <div class="tiny muted" style="margin:4px 0 10px">The next note glows on the keyboard</div>
+        <button class="btn" data-act="trStart" data-v="scale">Restart</button>
+      </div>
+      <div class="tr-full">${pianoKeys(Math.max(21, lo - (isBlackKey(lo) ? 1 : 0)), Math.min(108, hi), marks)}</div>
+    </div>`;
   }
   else if (sc === 'scale-result') {
     const a = d.a, maxGap = Math.max(...a.gaps);
-    body = trHeader(`🎼 ${esc(d.name)}`, true) + `
-      <div class="tr-big">${a.score}<small>%</small></div>
-      <div class="small muted" style="text-align:center">${d.prev ? (a.score > d.prev.score ? `🎉 New best (was ${d.prev.score}%)` : `Your best: ${d.prev.score}%`) : 'First try on this scale'}</div>
-      <div class="kpis">
+    body = trHeader(`🎼 ${pcName(d.pc)} ${d.mode}`, true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center"><div class="tr-big">${a.score}<small>%</small></div><div class="small muted">${bestLine(a.score, d.prev, p => p.score + '%')}</div></div>
+      <div class="kpis tr-kpis">
         <div class="kpi"><div class="l">Even timing</div><div class="v">${a.even}%</div></div>
         <div class="kpi"><div class="l">Even dynamics</div><div class="v">${a.dyn}%</div></div>
         <div class="kpi"><div class="l">Accuracy</div><div class="v">${a.acc}%</div><div class="d muted">${d.errors} wrong note${d.errors === 1 ? '' : 's'}</div></div>
         <div class="kpi"><div class="l">Speed</div><div class="v">${a.nps}</div><div class="d muted">notes per second</div></div>
       </div>
-      <div class="card pm-card"><div class="lbl">Time between notes</div>
+      <div class="card pm-card tr-full"><div class="lbl">Time between notes</div>
         <div class="gaps">${a.gaps.map((g, i) => `<i style="height:${Math.max(6, g / maxGap * 100)}%" class="${i === a.gaps.indexOf(maxGap) ? 'slow' : ''}" title="${noteName(d.seq[i])}→${noteName(d.seq[i+1])}: ${g} ms"></i>`).join('')}</div>
         <div class="small" style="margin-top:8px">🐢 Slowest step: <b>${noteName(a.slow.from)} → ${noteName(a.slow.to)}</b> ${a.slow.up ? 'going up' : 'coming down'}, ${a.slow.pct}% longer than your average. ${a.slow.pct > 25 ? 'Often a thumb-under or hand-shift spot: practise just those two notes slowly.' : 'Nice and even.'}</div>
         ${Math.abs(a.loud.diff) >= 12 ? `<div class="small" style="margin-top:6px">🔊 ${noteName(a.loud.n)} was ${a.loud.diff > 0 ? 'louder' : 'softer'} than the rest (${a.loud.diff > 0 ? '+' : ''}${a.loud.diff} velocity).</div>` : ''}
       </div>
-      <button class="btn primary big" data-act="trStart" data-v="scale">Try again</button>`;
+      <div class="tr-full"><button class="btn primary big" data-act="trStart" data-v="scale">Try again</button></div>
+    </div>`;
   }
   else if (sc === 'read-setup') {
-    body = trHeader('🎵 Note reading', true) + `
-      <div><div class="lbl">Clef</div><div class="seg">${['treble','bass','both'].map(c => `<button class="${TR.clef === c ? 'on' : ''}" data-act="trClef" data-v="${c}">${c}</button>`).join('')}</div></div>
-      <div class="small muted">60 seconds. Play each note you see on the ${hasPiano() ? 'piano' : 'on-screen keyboard'} at the right octave. A wrong note doesn’t skip it: find the right one.</div>
-      <button class="btn primary big" data-act="trStart" data-v="read">Start</button>`;
+    const br = bestDrill('read', x => x.clef === TR.clef);
+    body = trHeader('🎵 Note reading', true) + `<div class="tr-grid">
+      <div class="card pm-card">
+        <div class="lbl">Clef</div>
+        <div class="seg">${['treble','bass','both'].map(c => `<button class="${TR.clef === c ? 'on' : ''}" data-act="trClef" data-v="${c}">${c}</button>`).join('')}</div>
+        <div class="small muted" style="margin-top:12px">Play each note you see on the ${hasPiano() ? 'piano' : 'on-screen keyboard'}. The right note in another octave counts too, with a hint. A wrong note doesn’t skip it: find the right one.</div>
+      </div>
+      <div class="card pm-card tr-sum">
+        <h3 style="margin:0 0 4px">60 seconds</h3>
+        <div class="small muted" style="margin-bottom:14px">${br ? `Your best with the ${TR.clef} clef: ${br.score} notes` : 'How many can you read?'}</div>
+        <button class="btn primary big" data-act="trStart" data-v="read">Start</button>
+      </div></div>`;
   }
   else if (sc === 'read') {
     const kr = KBD_RANGE[d.cur];
-    body = trHeader('🎵 Note reading', true) + `
-      <div class="row between"><span class="small">✓ <b>${d.score}</b> · ✗ ${d.miss}</span><b class="tr-clock" id="trClock">${Math.ceil(Math.max(0, d.end - Date.now()) / 1000)}s</b></div>
-      <div class="card pm-card ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}" style="text-align:center"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
-      ${hasPiano() ? `<div class="small muted" style="text-align:center">Play it on your piano</div>` : pianoKeys(kr[0], kr[1], fb(d))}`;
+    body = trHeader('🎵 Note reading', true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
+      <div class="card pm-card tr-center">
+        <b class="tr-clock" id="trClock">${Math.ceil(Math.max(0, d.end - Date.now()) / 1000)}s</b>
+        <div class="tr-big">${d.score}<small> right</small></div>
+        <div class="small muted">✗ ${d.miss} wrong</div>
+        ${d.hint ? `<div class="small" style="margin-top:6px">${d.hint}</div>` : ''}
+        ${hasPiano() ? `<div class="tiny muted" style="margin-top:6px">Play it on your piano</div>` : ''}
+      </div>
+      ${hasPiano() ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], fb(d))}</div>`}
+    </div>`;
   }
   else if (sc === 'read-result') {
-    body = trHeader('🎵 Note reading', true) + `
-      <div class="tr-big">${d.score}<small> notes</small></div>
-      <div class="small muted" style="text-align:center">${d.prev ? (d.score > d.prev.score ? `🎉 New best (was ${d.prev.score})` : `Your best: ${d.prev.score}`) : 'Your first round'} · ${d.clef} clef</div>
-      <div class="kpis"><div class="kpi"><div class="l">Accuracy</div><div class="v">${d.acc}%</div><div class="d muted">${d.miss} wrong</div></div>
-        <div class="kpi"><div class="l">Avg time</div><div class="v">${d.rt ? (d.rt / 1000).toFixed(1) + 's' : '—'}</div><div class="d muted">per note</div></div></div>
-      <button class="btn primary big" data-act="trStart" data-v="read">Play again</button>`;
+    body = trHeader('🎵 Note reading', true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center"><div class="tr-big">${d.score}<small> notes</small></div><div class="small muted">${bestLine(d.score, d.prev, p => p.score)} · ${d.clef} clef</div></div>
+      <div class="kpis tr-kpis">
+        <div class="kpi"><div class="l">Accuracy</div><div class="v">${d.acc}%</div><div class="d muted">${d.miss} wrong${d.octave ? ` · ${d.octave} in another octave` : ''}</div></div>
+        <div class="kpi"><div class="l">Avg time</div><div class="v">${d.rt ? (d.rt / 1000).toFixed(1) + 's' : '—'}</div><div class="d muted">per note</div></div>
+      </div>
+      <div class="tr-full"><button class="btn primary big" data-act="trStart" data-v="read">Play again</button></div>
+    </div>`;
   }
   else if (sc === 'ear-setup') {
-    body = trHeader('👂 Ear training', true) + `
-      <div class="small muted">You’ll hear two notes. The first one is shown on the keyboard; play the second one. 10 intervals, up to an octave. You get 3 tries; first-try answers score.</div>
-      <div class="small muted">Turn your sound on.</div>
-      <button class="btn primary big" data-act="trStart" data-v="ear">Start</button>`;
+    const be = bestDrill('ear');
+    body = trHeader('👂 Ear training', true) + `<div class="tr-grid">
+      <div class="card pm-card"><div class="small muted">You’ll hear two notes. The first one is shown on the keyboard; play the second one. 10 intervals, up to an octave. You get 3 tries; first-try answers score.</div>
+        <div class="small muted" style="margin-top:8px">🔊 Turn your sound on.</div></div>
+      <div class="card pm-card tr-sum"><h3 style="margin:0 0 4px">10 intervals</h3><div class="small muted" style="margin-bottom:14px">${be ? `Your best: ${be.score}/${be.total}` : 'Train your ear for intervals'}</div>
+        <button class="btn primary big" data-act="trStart" data-v="ear">Start</button></div>
+    </div>`;
   }
   else if (sc === 'ear') {
     const marks = {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)};
-    body = trHeader('👂 Ear training', true) + `
-      <div class="row between"><span class="small">Interval <b>${d.round}</b> of ${d.total}</span><span class="small">Score <b>${d.score}</b></span></div>
-      <div class="tr-big"><small>${d.msg ? esc(d.msg) : `Starts on ${noteName(d.root)}. Play the second note.`}</small></div>
-      <button class="btn" data-act="trReplay">🔊 Play again</button>
-      ${(() => { let lo = d.root - 2, hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++; return pianoKeys(lo, hi, marks); })()}
-      <div class="tiny muted" style="text-align:center">Tries left: ${3 - d.tries}</div>`;
+    body = trHeader('👂 Ear training', true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center">
+        <div class="small muted">Interval <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b></div>
+        <div class="tr-msg">${d.msg ? esc(d.msg) : `Starts on <b>${noteName(d.root)}</b>. Play the second note.`}</div>
+      </div>
+      <div class="card pm-card tr-center">
+        <button class="btn" data-act="trReplay">🔊 Play again</button>
+        <div class="tiny muted" style="margin-top:8px">Tries left: ${3 - d.tries}</div>
+      </div>
+      <div class="tr-full">${(() => { let lo = d.root - 2, hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++; return pianoKeys(lo, hi, marks); })()}</div>
+    </div>`;
   }
   else if (sc === 'ear-result') {
-    body = trHeader('👂 Ear training', true) + `
-      <div class="tr-big">${d.score}<small> / ${d.total}</small></div>
-      <div class="small muted" style="text-align:center">${d.prev ? (d.score > d.prev.score ? `🎉 New best (was ${d.prev.score})` : `Your best: ${d.prev.score}/${d.prev.total}`) : 'Your first round'}</div>
-      <button class="btn primary big" data-act="trStart" data-v="ear">Play again</button>`;
+    body = trHeader('👂 Ear training', true) + `<div class="tr-grid">
+      <div class="card pm-card tr-center"><div class="tr-big">${d.score}<small> / ${d.total}</small></div><div class="small muted">${bestLine(d.score, d.prev, p => `${p.score}/${p.total}`)}</div></div>
+      <div class="card pm-card tr-center"><button class="btn primary big" data-act="trStart" data-v="ear">Play again</button></div>
+    </div>`;
   }
-  return `<div class="pm tr" role="dialog" aria-modal="true" aria-label="Trainer"><div class="pm-inner tr-inner">${body}</div></div>`;
+  return `<div class="pm tr" role="dialog" aria-modal="true" aria-label="Trainer"><div class="tr-inner">${body}</div></div>`;
 }
 const TR_ACT = {
   trOpen: () => trOpen(),
@@ -1789,14 +1879,14 @@ const TR_ACT = {
   trBack: () => trGo(TR.screen.endsWith('-setup') ? 'home' : TR.screen.split('-')[0] + '-setup'),
   trSetup: el => trGo(el.dataset.v + '-setup'),
   trOct: el => { TR.oct = +el.dataset.v; trRender(); },
+  trPc: el => { TR.pc = +el.dataset.v; trRender(); },
+  trMode: el => { TR.mode = el.dataset.v; trRender(); },
   trClef: el => { TR.clef = el.dataset.v; trRender(); },
   trReplay: () => TR.d && earPlay(TR.d),
   trStart: el => {
     const t = el.dataset.v;
     audioUnlock();
     if (t === 'scale') {
-      const pcEl = document.getElementById('trTonic'), mEl = document.getElementById('trMode');
-      if (pcEl) { TR.pc = +pcEl.value; TR.mode = mEl.value; }
       trGo('scale', {type:'scale', pc: TR.pc ?? 0, mode: TR.mode || 'major', oct: TR.oct, seq: null, pos: 0, times: [], vels: [], errors: 0});
     } else if (t === 'read') {
       const d = {type:'read', clef: TR.clef, score: 0, miss: 0, rts: [], end: Date.now() + 60000};
@@ -1805,7 +1895,8 @@ const TR_ACT = {
       const d = {type:'ear', round: 0, total: 10, score: 0}; earNext(d); trGo('ear', d);
     }
   },
-  trKey: () => {}, // handled on pointerdown for instant response
+  trKey: () => {},
+  noteNames: el => { S.settings.noteNames = el.dataset.v; S.settingsUpdated = Date.now(); save(); render(); }, // handled on pointerdown for instant response
 };
 
 /* ============ UI state ============ */
@@ -2136,6 +2227,9 @@ VIEWS.settings = () => {
         <div class="set-row"><div><b>Daily goal</b><div class="small muted">Minutes per day to fill the ring</div></div>${stepper('goal', s.goal, ' min')}</div>
         <div class="set-row"><div><b>A day counts after</b><div class="small muted">Minimum minutes to keep a streak</div></div>${stepper('minDay', s.minDay, ' min')}</div>
         <div class="set-row"><div><b>Rest days per week</b><div class="small muted">Missed days that don’t break your streak</div></div>${stepper('rest', s.rest, '')}</div>
+        <div class="set-row"><div><b>Note names</b><div class="small muted">${nameStyle() === 'solfege' ? 'Middle C is Do3' : 'Middle C is C4'}</div></div>
+          <div class="seg"><button class="${nameStyle() === 'letters' ? 'on' : ''}" data-act="noteNames" data-v="letters">C D E</button><button class="${nameStyle() === 'solfege' ? 'on' : ''}" data-act="noteNames" data-v="solfege">Do Re Mi</button></div></div>
+        <div class="set-row"><div><b>Also show the other</b><div class="small muted">In brackets, e.g. ${esc(fullIn(60, nameStyle()) + ' (' + fullIn(60, otherStyle()) + ')')}</div></div><input type="checkbox" data-set="noteBoth" ${S.settings.noteBoth ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>
         <div class="set-row"><div><b>Theme</b></div>
           <select data-set="theme" style="width:auto">${['auto','light','dark'].map(o=>`<option ${s.theme===o?'selected':''}>${o}</option>`).join('')}</select></div>
       </div>
