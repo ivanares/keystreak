@@ -240,6 +240,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .sheet-pg + .sheet-pg{border-top:6px solid var(--surface2)}
 .sheet-pages.fit-page .sheet-pg{height:100%}
 .sheet-pages.fit-page .sheet-page{width:auto;height:auto;max-width:100%;max-height:100%;margin:0 auto} /* fits the space, keeps its shape */
+.sheet-range{grid-column:1/-1;grid-row:3;margin-top:2px}
+.sheet-range.edit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0 2px}
+.sheet-range.edit input{width:72px;padding:6px 8px;text-align:center}
+.linkish{background:none;border:0;padding:2px 0;color:var(--accent);font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
+.sheet-page.pdf-lazy{background:repeating-linear-gradient(180deg,#fff 0 22px,#f1f1f1 22px 23px)}
 .sheet-ink{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .sheet-pages.inking{box-shadow:inset 0 0 0 2px var(--accent)}
 .sheet-pages.inking .sheet-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
@@ -1038,6 +1043,7 @@ function pieceCard(p){
 
 function pieceSheet(key){
   const p = findPiece(key); if (!p) return closeSheet();
+  if (RANGE_EDIT && !sheetFiles(p.rec).some(f => f.id === RANGE_EDIT)) RANGE_EDIT = null;
   const notes = p.notes.slice(-4).reverse();
   openSheet(`
     <div class="row between" style="margin-bottom:6px"><h2 style="min-width:0;overflow-wrap:anywhere">${esc(p.name)}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
@@ -1060,7 +1066,7 @@ function pieceSheet(key){
       <button class="btn primary big" data-act="pPractise" data-k="${esc(p.key)}">${icon('play')} Practise this piece</button>
       ${sheetFiles(p.rec).length ? `<button class="btn big" data-act="pView" data-k="${esc(p.key)}">🎼 Open the music · ✏️ write on it</button>` : ''}
       <div data-sheetlist="${esc(p.key)}"><div class="lbl">Sheet music</div>
-        ${sheetFiles(p.rec).length ? `<div class="sheet-files">${sheetFiles(p.rec).map((f, i, all) => `<div class="sheet-file"><span>${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name)}</span><span class="tiny muted">${Math.max(1, Math.round(f.size / 1024))} KB · ${f.local ? (SY.repo ? 'uploading…' : 'this device only') : 'synced 🔒'}</span><span class="sheet-move">${all.length > 1 ? `<button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(f.name)} earlier">↑</button><button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="1" ${i < all.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(f.name)} later">↓</button>` : ''}<button class="btn icon ghost" data-act="pSheetDel" data-k="${esc(p.key)}" data-v="${f.id}" aria-label="Remove ${esc(f.name)}">${icon('trash')}</button></span></div>`).join('')}</div>
+        ${sheetFiles(p.rec).length ? `<div class="sheet-files">${sheetFiles(p.rec).map((f, i, all) => `<div class="sheet-file"><span>${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name)}</span><span class="tiny muted">${Math.max(1, Math.round(f.size / 1024))} KB · ${f.local ? (SY.repo ? 'uploading…' : 'this device only') : 'synced 🔒'}</span><span class="sheet-move">${all.length > 1 ? `<button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(f.name)} earlier">↑</button><button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="1" ${i < all.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(f.name)} later">↓</button>` : ''}<button class="btn icon ghost" data-act="pSheetDel" data-k="${esc(p.key)}" data-v="${f.id}" aria-label="Remove ${esc(f.name)}">${icon('trash')}</button></span>${f.type === 'application/pdf' ? rangeHTML(p, f) : ''}</div>`).join('')}</div>
         <div class="tiny muted" style="margin-top:6px">Shown in this order, one after another. Use ↑ ↓ to change it.</div>` : `<div class="small muted">Add a PDF or photos of the score, one photo per page. They show up full-screen while you practise this piece.</div>`}
         <div class="sheet-add"><button class="btn" data-act="pSheetAdd" data-v="camera" data-k="${esc(p.key)}">📷 Take a photo</button><button class="btn" data-act="pSheetAdd" data-v="photos" data-k="${esc(p.key)}">🖼️ Add photos</button><button class="btn" data-act="pSheetAdd" data-v="pdf" data-k="${esc(p.key)}">📄 Add PDF</button></div></div>
       <div><div class="lbl">Recognition</div><div class="small muted">${inLibrary(p.name) ? '📚 In the built-in library: recognised from its opening. ' : ''}${p.rec?.fp?.from?.length ? `🎧 Learned from ${p.rec.fp.from.length} session${p.rec.fp.from.length > 1 ? 's' : ''}: Keystreak recognises it when you play it on your piano. <a href="#" data-act="pForget" data-k="${esc(p.key)}">Forget</a>` : '🎧 Not learned yet. Save a piano session tagged with only this piece and Keystreak will learn to recognise it.'}</div></div>
@@ -1075,6 +1081,25 @@ function pieceSheet(key){
     </div>`);
 }
 
+// which pages of a PDF this piece uses
+let RANGE_EDIT = null;
+function rangeHTML(p, f){
+  const [a, b] = pdfRange(f), n = f.pages, all = !f.from && !f.to;
+  if (RANGE_EDIT !== f.id) return `<div class="sheet-range"><button class="linkish" data-act="pRange" data-k="${esc(p.key)}" data-v="${f.id}">📑 ${all ? `All pages${n ? ` (${n})` : ''}` : `Pages ${a}–${b}${n ? ` of ${n}` : ''}`} · change</button></div>`;
+  return `<div class="sheet-range edit"><span class="small">Pages</span>
+    <input type="number" inputmode="numeric" min="1" ${n ? `max="${n}"` : ''} value="${a}" id="rg-from" aria-label="First page">
+    <span class="small">to</span>
+    <input type="number" inputmode="numeric" min="1" ${n ? `max="${n}"` : ''} value="${all && n ? n : b}" id="rg-to" aria-label="Last page">
+    ${n ? `<span class="tiny muted">of ${n}</span>` : ''}
+    <button class="btn" style="padding:6px 12px" data-act="pRangeSave" data-k="${esc(p.key)}" data-v="${f.id}">Save</button>
+    ${all ? '' : `<button class="btn ghost" style="padding:6px 10px" data-act="pRangeAll" data-k="${esc(p.key)}" data-v="${f.id}">All pages</button>`}
+    <div class="tiny muted" style="flex-basis:100%">Handy for a book: show only the pages of this piece.</div></div>`;
+}
+async function pdfCount(f){ // number of pages, read once and remembered
+  if (f.pages) return f.pages;
+  const doc = await (await loadPdfJs()).getDocument({data: await sheetBytes(f)}).promise;
+  f.pages = doc.numPages; doc.destroy && doc.destroy(); saveLocal(); return f.pages;
+}
 function addPieceSheet(){
   openSheet(`
     <div class="row between" style="margin-bottom:14px"><h2>Add a piece</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
@@ -2639,17 +2664,17 @@ function loadPdfJs(){
 }
 async function buildSheetEl(p, width){
   const wrap = document.createElement('div'); wrap.className = 'sheet-pages' + (S.settings.sheetFit === 'page' ? ' fit-page' : ''); wrap.id = 'sheetSlot'; wrap.dataset.pid = p.id;
-  const addPage = (el, fid, n) => { const pg = document.createElement('div'); pg.className = 'sheet-pg'; pg.dataset.f = fid; pg.dataset.pg = n; const ink = document.createElement('canvas'); ink.className = 'sheet-ink'; pg.append(el, ink); wrap.appendChild(pg); };
+  const addPage = (el, fid, n) => { const pg = document.createElement('div'); pg.className = 'sheet-pg'; pg.dataset.f = fid; pg.dataset.pg = n; const ink = document.createElement('canvas'); ink.className = 'sheet-ink'; ink.width = 0; ink.height = 0; pg.append(el, ink); wrap.appendChild(pg); };
   for (const f of sheetFiles(p)) {
     let bytes;
     try { bytes = await sheetBytes(f); } catch(e) { const m = document.createElement('div'); m.className = 'nudge small'; m.style.margin = '12px'; m.textContent = `${f.name}: ${e.message}`; wrap.appendChild(m); continue; }
     if (f.type === 'application/pdf') {
       const lib = await loadPdfJs(), doc = await lib.getDocument({data: bytes}).promise;
-      for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i), vp1 = page.getViewport({scale: 1});
-        const vp = page.getViewport({scale: Math.min(3, width * (window.devicePixelRatio || 1) / vp1.width)});
-        const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.className = 'sheet-page';
-        await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+      if (f.pages !== doc.numPages) { f.pages = doc.numPages; saveLocal(); }
+      const [from, to] = pdfRange(f), vp1 = (await doc.getPage(from)).getViewport({scale: 1}), aspect = vp1.height / vp1.width;
+      for (let i = from; i <= to; i++) {
+        const c = document.createElement('canvas'); c.className = 'sheet-page pdf-lazy'; c.width = 100; c.height = Math.round(100 * aspect);
+        c._pdf = {doc, n: i, width, state: 'idle'};
         addPage(c, f.id, i);
       }
     } else {
@@ -2659,7 +2684,8 @@ async function buildSheetEl(p, width){
     }
   }
   if (!wrap.children.length) wrap.innerHTML = '<div class="small muted" style="padding:20px">No pages to show.</div>';
-  wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; sheetPageLabel(); }, {passive: true});
+  let liveT = null;
+  wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; sheetPageLabel(); if (!liveT) liveT = setTimeout(() => { liveT = null; sheetLive(wrap); }, 60); }, {passive: true});
   inkWire(wrap);
   return wrap;
 }
@@ -2713,7 +2739,7 @@ function inkDraw(pg){
 }
 // keep each page's ink layer exactly over the page (both "Fit width" and "Whole page")
 function inkFit(pg){
-  const page = pg.querySelector('.sheet-page'), cv = pg.querySelector('.sheet-ink'); if (!page || !cv) return;
+  const page = pg.querySelector('.sheet-page'), cv = pg.querySelector('.sheet-ink'); if (!page || !cv || pg.dataset.live !== '1') return;
   const w = page.offsetWidth, h = page.offsetHeight; if (!w || !h) return;
   Object.assign(cv.style, {left: page.offsetLeft + 'px', top: page.offsetTop + 'px', width: w + 'px', height: h + 'px'});
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr);
@@ -2865,6 +2891,42 @@ function inkBarHTML(){
     <button class="ink-tool" data-act="inkClear" aria-label="Clear this page" title="Clear this page">🗑</button>
     <button class="btn primary" style="padding:6px 12px;font-size:13px" data-act="inkOff">Done</button></span>`;
 }
+// pages of a PDF that belong to this piece (a whole book can hold many pieces)
+const pdfRange = f => { const n = f.pages || 9999, a = Math.max(1, Math.min(n, f.from || 1)); return [a, Math.max(a, Math.min(n, f.to || n))]; };
+// Only pages near the screen are drawn (and have an ink layer); far ones are let go, so a 500-page book doesn't run out of memory.
+let pdfQueue = Promise.resolve();
+function sheetLive(wrap){
+  if (!wrap || !wrap.isConnected) return;
+  const view = wrap.scrollTop, hh = wrap.clientHeight || 600, top0 = wrap.offsetTop;
+  for (const pg of wrap.querySelectorAll('.sheet-pg')) {
+    const t = pg.offsetTop - top0, b = t + pg.offsetHeight;
+    const near = b > view - hh && t < view + hh * 2, far = b < view - hh * 4 || t > view + hh * 5;
+    const c = pg.querySelector('.sheet-page'), ink = pg.querySelector('.sheet-ink');
+    if (near && pg.dataset.live !== '1') { pg.dataset.live = '1'; if (c && c._pdf) pdfDraw(c); inkFit(pg); }
+    else if (far && pg.dataset.live === '1') {
+      pg.dataset.live = '0';
+      if (ink) { ink.width = 0; ink.height = 0; }
+      if (c && c._pdf && c._pdf.state !== 'idle') { const a = c.height / c.width; c._pdf.state = 'idle'; c.width = 100; c.height = Math.round(100 * a); c.classList.add('pdf-lazy'); }
+    }
+  }
+}
+function pdfDraw(c){
+  if (c._pdf.state !== 'idle') return; c._pdf.state = 'queued';
+  pdfQueue = pdfQueue.then(async () => {
+    if (c._pdf.state !== 'queued' || !c.isConnected) { if (c._pdf.state === 'queued') c._pdf.state = 'idle'; return; }
+    c._pdf.state = 'drawing';
+    try {
+      const page = await c._pdf.doc.getPage(c._pdf.n), vp1 = page.getViewport({scale: 1});
+      const vp = page.getViewport({scale: Math.min(3, c._pdf.width * (window.devicePixelRatio || 1) / vp1.width)});
+      const off = document.createElement('canvas'); off.width = Math.floor(vp.width); off.height = Math.floor(vp.height);
+      await page.render({canvasContext: off.getContext('2d'), viewport: vp}).promise;
+      if (c._pdf.state !== 'drawing') return; // let go while it was drawing
+      c.width = off.width; c.height = off.height; c.getContext('2d').drawImage(off, 0, 0); off.width = 0;
+      c._pdf.state = 'drawn'; c.classList.remove('pdf-lazy');
+      const pg = c.parentNode; if (pg && pg.dataset.live === '1') inkFit(pg);
+    } catch(e) { c._pdf.state = 'idle'; }
+  });
+}
 function currentSheetPiece(){
   const T = S.timer;
   if (!T) return VIEWER && sheetFiles(pieceByName(VIEWER)).length ? VIEWER : null;
@@ -2876,10 +2938,10 @@ function currentSheetPiece(){
 async function sheetMount(){
   const slot = document.getElementById('sheetSlot'); if (!slot || slot === SHEET.el) return;
   const p = pieceByName(currentSheetPiece()); if (!p) return;
-  const width = slot.clientWidth || 600, sig = p.id + ':' + sheetFiles(p).map(f => f.id).join(',');
+  const width = slot.clientWidth || 600, sig = p.id + ':' + sheetFiles(p).map(f => f.id + (f.from ? '@' + f.from + '-' + f.to : '')).join(',');
   if (SHEET.key === sig && SHEET.el && Math.abs(width - SHEET.width) < width * 0.2) {
     SHEET.el.classList.toggle('fit-page', S.settings.sheetFit === 'page');
-    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); inkApply(); inkRedrawAll(SHEET.el); return;
+    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); inkApply(); sheetLive(SHEET.el); inkRedrawAll(SHEET.el); return;
   }
   SHEET.key = sig; SHEET.width = width; SHEET.scroll = 0;
   slot.innerHTML = '<div class="small muted" style="padding:24px;text-align:center">Loading sheet music…</div>';
@@ -2888,7 +2950,7 @@ async function sheetMount(){
     if (SHEET.key !== sig) return;
     SHEET.el = el;
     const now = document.getElementById('sheetSlot'); if (now && now !== el) now.replaceWith(el);
-    sheetPageLabel(); inkApply(); inkRedrawAll(el);
+    sheetPageLabel(); inkApply(); sheetLive(el); inkRedrawAll(el);
   } catch(e) { SHEET.key = null; const now = document.getElementById('sheetSlot'); if (now) now.innerHTML = `<div class="nudge small" style="margin:12px">${esc(e.message)}</div>`; }
 }
 const sheetPages = () => [...(document.querySelectorAll('#sheetSlot .sheet-pg') || [])];
@@ -2907,6 +2969,7 @@ function sheetTurn(dir){
                          : (prev >= cur - view - 12 ? prev : Math.max(prev, cur - view * 0.85));
   if (!isFinite(target) || Math.abs(target - cur) < 16) return sheetPageLabel(); // nothing meaningful left to turn to
   box.scrollTo({top: target}); // instant: no slide while you're reading the next bar
+  SHEET.scroll = box.scrollTop; sheetLive(box);
   sheetPageLabel();
 }
 
@@ -3838,6 +3901,23 @@ const ACT = {
     if (how === 'camera') inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
     inp.click();
   },
+  pRange: async el => {
+    const p = findPiece(el.dataset.k), f = p && sheetFiles(p.rec).find(x => x.id === el.dataset.v); if (!f) return;
+    RANGE_EDIT = f.id; pieceSheet(p.key);
+    if (!f.pages) { try { await pdfCount(f); if (RANGE_EDIT === f.id) pieceSheet(p.key); } catch(e) { toast(e.message); } }
+    setTimeout(() => document.getElementById('rg-from')?.focus(), 30);
+  },
+  pRangeSave: el => {
+    const p = findPiece(el.dataset.k), r = p && p.rec, f = r && sheetFiles(r).find(x => x.id === el.dataset.v); if (!f) return;
+    const n = f.pages || 9999, a = Math.round(+document.getElementById('rg-from').value), b = Math.round(+document.getElementById('rg-to').value);
+    if (!(a >= 1 && b >= a && b <= n)) return toast(`Pick pages from 1 to ${f.pages || 'the last page'}, first ≤ last`);
+    if (a === 1 && b === f.pages) { delete f.from; delete f.to; } else { f.from = a; f.to = b; }
+    RANGE_EDIT = null; r.updated = Date.now(); SHEET.key = null; save(); pieceSheet(p.key); toast(f.from ? `Showing pages ${a}–${b}` : 'Showing all pages');
+  },
+  pRangeAll: el => {
+    const p = findPiece(el.dataset.k), r = p && p.rec, f = r && sheetFiles(r).find(x => x.id === el.dataset.v); if (!f) return;
+    delete f.from; delete f.to; RANGE_EDIT = null; r.updated = Date.now(); SHEET.key = null; save(); pieceSheet(p.key);
+  },
   pSheetMove: el => {
     const p = findPiece(el.dataset.k), r = p && p.rec; if (!r || !r.sheet) return;
     const a = r.sheet.files, i = a.findIndex(f => f.id === el.dataset.v), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= a.length) return;
@@ -3851,6 +3931,7 @@ const ACT = {
     const at = Math.max(0, pages.findIndex((pg, i) => i === pages.length - 1 || pages[i + 1].offsetTop - box.offsetTop > cur + 8)); // keep the same page in view
     S.settings.sheetFit = S.settings.sheetFit === 'page' ? 'width' : 'page'; S.settingsUpdated = Date.now(); save(); render();
     const b2 = document.getElementById('sheetSlot'), p2 = sheetPages(); if (b2 && p2[at]) { b2.scrollTop = p2[at].offsetTop - b2.offsetTop; SHEET.scroll = b2.scrollTop; sheetPageLabel(); }
+    if (b2) { b2.querySelectorAll('.sheet-pg').forEach(pg => { if (pg.dataset.live === '1') inkFit(pg); }); sheetLive(b2); }
   },
   inkOn: () => { INK.on = true; render(); if (!INK.seenTip) { INK.seenTip = true; toast(INK.stylus ? 'Write with your pen; scroll with a finger' : 'Write with one finger; scroll with two'); } },
   inkOff: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); INK.on = false; render(); },
