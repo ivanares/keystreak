@@ -265,6 +265,14 @@ body.pm-open .tabbar{display:none}
 .pm-help{margin-top:10px}
 .pm-help summary{cursor:pointer;font-weight:600}
 .pm-actions{display:grid;gap:8px}
+.piano-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:5px 10px 5px 8px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.piano-pill i{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 25%,transparent)}
+.piano-pill.lost{border-color:color-mix(in srgb,var(--danger) 50%,var(--line));color:var(--danger)}
+.piano-pill.lost i{background:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 25%,transparent);animation:pulse 1.2s infinite}
+.pm-alert{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:color-mix(in srgb,var(--danger) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--danger) 45%,var(--line));border-radius:14px;padding:10px 12px;font-size:14px}
+.pm-alert span{flex:1;min-width:160px}
+.pm-alert{grid-column:1/-1;align-self:start}
+.pm-alert .btn{padding:6px 12px;font-size:13px}
 .pm-pill{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;
   background:var(--text);color:var(--bg);border:0;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
 .pm-pill .muted{color:inherit;opacity:.7}
@@ -1151,8 +1159,9 @@ function practiceHTML(){
     <div class="pm-top">
       <span class="row" style="gap:8px;min-width:0"><span class="pulse"></span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span></span>
       <span class="row" style="gap:8px">${r ? `<span class="tiny muted">total <b data-elapsed>00:00</b></span>` : ''}
-        <button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
+        ${pianoPill()}<button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
     </div>
+    ${pianoAlert()}
     <div class="pm-main">${main}
       ${mins < g ? `<div class="tiny muted pm-goal">Today so far: ${mins} of ${g} min (this session counts when you finish)</div>` : ''}
       ${piano}
@@ -1176,8 +1185,9 @@ function practiceSheetHTML(){
       <span class="row" style="gap:8px;min-width:0"><span class="pulse"></span><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(name)}</b> <span class="muted">· ${label}</span></span></span>
       <span class="row" style="gap:6px"><b class="small" data-elapsed>00:00</b>
         <button class="btn icon ghost" data-act="sheetHide" aria-label="Hide sheet music" title="Hide sheet music">${icon('x')}</button>
-        <button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
+        ${pianoPill()}<button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
     </div>
+    ${pianoAlert().replace('class="pm-alert"', 'class="pm-alert" style="grid-column:1/-1"')}
     <div class="pm-sheet-col">
       <div id="sheetSlot" class="sheet-pages"></div>
       <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage"></span><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
@@ -1255,6 +1265,7 @@ const midiSupported = () => 'requestMIDIAccess' in navigator;
 const MIDI = {access:null, names:[], lastSave:0, err:'', lastOn:{}, heard:null, out:null, sentAt:{}};
 async function midiConnect(fromTap){
   try {
+    if (MIDI.access) for (const inp of MIDI.access.inputs.values()) inp.onmidimessage = null; // don't listen twice
     MIDI.access = await navigator.requestMIDIAccess();
     MIDI.access.onstatechange = midiBind;
     midiBind(); MIDI.err = '';
@@ -1267,7 +1278,7 @@ function midiDisconnect(){
   if (MIDI.access) for (const inp of MIDI.access.inputs.values()) inp.onmidimessage = null;
   MIDI.access = null; MIDI.names = [];
   try { localStorage.removeItem(MIDI_LS); } catch(e){}
-  render();
+  MIDI.lastState = 'off'; render();
 }
 const heardText = () => MIDI.heard ? `Last note: <b>${noteName(MIDI.heard.n)}</b> · velocity ${MIDI.heard.v} · channel ${MIDI.heard.ch}${MIDI.heard.port ? ' · ' + esc(MIDI.heard.port) : ''}` : 'Play a key to test the connection.';
 function midiBind(){
@@ -1281,7 +1292,45 @@ function midiBind(){
   MIDI.out = null; const ins = new Set(MIDI.names);
   for (const o of (MIDI.access.outputs && MIDI.access.outputs.values ? MIDI.access.outputs.values() : [])) if (o.state !== 'disconnected' && (!MIDI.out || ins.has(o.name))) MIDI.out = o;
   const st = document.getElementById('midiStatus'); if (st) st.textContent = midiStatusText();
+  pianoStateChanged();
 }
+// ---- piano connection status (pill at the top, warning during a session, auto-reconnect) ----
+// shown only on a device where you've connected a piano before
+const pianoWanted = () => { try { return midiSupported() && !!localStorage.getItem(MIDI_LS); } catch(e) { return false; } };
+const pianoState = () => !pianoWanted() ? 'off' : MIDI.access && MIDI.names.length ? 'on' : 'lost';
+function pianoPill(){
+  const st = pianoState(); if (st === 'off') return '';
+  return `<button class="piano-pill ${st}" data-act="pianoInfo" aria-label="${st === 'on' ? 'Piano connected' : 'Piano not connected: tap to reconnect'}"><i></i>${st === 'on' ? 'Piano' : 'No piano'}</button>`;
+}
+function pianoStateChanged(){
+  const st = pianoState(), was = MIDI.lastState; MIDI.lastState = st;
+  document.querySelectorAll('.piano-pill').forEach(el => { el.outerHTML = pianoPill(); });
+  if (was === undefined || was === st) return; // first check, or nothing changed
+  if (st === 'lost' && was === 'on') { toast('🎹 Piano disconnected' + (S.timer ? ': notes aren’t being recorded' : '')); try { navigator.vibrate?.([120, 80, 120]); } catch(e){} }
+  if (st === 'on' && was === 'lost') toast(`🎹 Piano connected: ${MIDI.names.join(', ')}`);
+  if (S.timer || TR.open) render(); // show or clear the warning in the practice view
+}
+// while it's missing: check again every 10 s (and when you come back to the app)
+let pianoRetry = null;
+function pianoWatch(){
+  if (pianoState() !== 'lost' || document.hidden || pianoRetry) return;
+  pianoRetry = (MIDI.access ? Promise.resolve(midiBind()) : midiConnect(false)).finally(() => { pianoRetry = null; });
+}
+setInterval(pianoWatch, 10000);
+const pianoAlert = () => pianoState() === 'lost' ? `<div class="pm-alert" role="alert">⚠️ <span><b>Piano disconnected.</b> Notes aren’t being recorded.</span><button class="btn" data-act="pianoReconnect">Reconnect</button></div>` : '';
+function pianoInfoSheet(){
+  const st = pianoState(), last = MIDI.heard ? Math.round((Date.now() - MIDI.heard.t) / 1000) : null;
+  openSheet(`<div class="row between" style="margin-bottom:10px"><h2>${st === 'on' ? '🟢 Piano connected' : '🔴 No piano'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="stack">
+      <div class="small">${st === 'on' ? `Connected: <b>${esc(MIDI.names.join(', '))}</b>` : 'Keystreak can’t see your piano right now. It checks again every 10 seconds.'}</div>
+      ${last !== null ? `<div class="small muted">Last note received ${last < 60 ? last + ' s' : Math.round(last / 60) + ' min'} ago (${noteName(MIDI.heard.n)})</div>` : ''}
+      ${st === 'lost' ? '<div class="small muted">If it doesn’t come back: check the cable or Bluetooth, switch the piano off and on, then tap Reconnect.</div>' : ''}
+      <button class="btn ${st === 'on' ? '' : 'primary'} big" data-act="pianoReconnect">${icon('cloud')} Reconnect</button>
+      <button class="btn ghost" data-act="pianoSettings">Piano settings</button>
+    </div>`);
+}
+
+
 const pianoSound = () => S.settings.midiSound !== false && !!MIDI.out && MIDI.out.state !== 'disconnected';
 const midiSend = (bytes, at) => { try { MIDI.out.send(bytes, at); return true; } catch(e) { return false; } };
 function pianoNote(n, v, whenMs, durMs){
@@ -1837,9 +1886,10 @@ function trTick(){
 function trHeader(title, back){
   const heard = TR.d && !TR.d.done && TR.heard != null ? `<span class="tr-heard" title="Last note the app heard">🎹 ${noteName(TR.heard)}</span>` : '';
   return `<div class="pm-top"><span class="row" style="gap:6px;min-width:0">${back ? `<button class="btn icon ghost" data-act="trBack" aria-label="Back">${icon('left')}</button>` : ''}<h2 style="min-width:0">${title}</h2>${heard}</span>
-    <button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></div>`;
+    <span class="row" style="gap:6px">${pianoPill()}<button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></span></div>${TR.d && !TR.d.done && pianoState() === 'lost' && hasPianoWanted() ? pianoAlert().replace('Notes aren’t being recorded.', 'Use the on-screen keys or reconnect.') : ''}`;
 }
 const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
+const hasPianoWanted = () => pianoWanted();
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
 const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
 const drillLabel = x => GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
@@ -3356,6 +3406,9 @@ const ACT = {
     pmHidden = false; keepAwake(true); saveLocal(); render();
   },
   midiAskNo: () => { midiAskClose(); MIDI.snoozeUntil = Date.now() + MIDI_COOLDOWN; },
+  pianoInfo: () => pianoInfoSheet(),
+  pianoReconnect: async () => { toast('Looking for your piano…'); await midiConnect(false); toast(pianoState() === 'on' ? `🎹 Connected: ${MIDI.names.join(', ')}` : 'Still no piano. Check the cable or Bluetooth.'); if (document.getElementById('scrim')) pianoInfoSheet(); render(); },
+  pianoSettings: () => { closeSheet(); if (S.timer) pmHidden = true; if (TR.open) TR.open = false; tab = 'settings'; render(true); setTimeout(() => document.getElementById('midiStatus')?.scrollIntoView({block: 'center'}), 50); },
   midiOn: () => midiConnect(true),
   midiOff: () => midiDisconnect(),
   pushOn: () => pushOn(),
@@ -3586,7 +3639,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, false); });
 document.addEventListener('change', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); if (S.timer) keepAwake(true); syncNow(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (MIDI.access) midiBind(); pianoWatch(); render(); if (S.timer) keepAwake(true); syncNow(); } });
 window.addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 5*60*1000);
 setInterval(() => setSync(syncState, syncMsg), 30*1000); // keep "synced x min ago" fresh
@@ -3645,6 +3698,7 @@ function render(scrollTop){
   document.getElementById('tabs').innerHTML = TABS.map(([id,label,ic]) => `<button class="tab ${tab===id?'on':''}" data-act="tab" data-tab="${id}">${icon(ic)}<span>${label}</span></button>`).join('');
   const c = tab !== 'today' ? compute() : null;
   document.getElementById('topRight').innerHTML = `<div class="row" style="gap:6px">
+    ${pianoPill()}
     ${tab !== 'today' && c.st.cur ? `<span class="row small" style="gap:4px;font-weight:700;color:var(--accent)">${FLAME('alive').replace('class="flame','style="width:22px;height:22px" class="flame')} ${c.st.cur}</span>` : ''}
     ${syncOn() ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
   </div>`;

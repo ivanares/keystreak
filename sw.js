@@ -1,5 +1,5 @@
 // Offline support: network-first for the page, cache-first for everything else.
-const CACHE = 'keystreak-v16';
+const CACHE = 'keystreak-v17';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
