@@ -198,6 +198,12 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .pgrid{display:grid;gap:10px}
 @media(min-width:740px){.pgrid{grid-template-columns:1fr 1fr}}
 .piece{display:grid;gap:3px;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--pc);border-radius:16px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;box-shadow:var(--shadow);min-width:0}
+.split{margin-top:10px;background:var(--surface2);border-radius:14px;padding:10px 12px}
+.split-row{display:grid;grid-template-columns:1fr auto 64px auto auto;align-items:center;gap:6px;padding:3px 0}
+.split-row > span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.split-row input{text-align:center;padding:6px 4px;min-width:0}
+.split-row .btn.icon{width:34px;height:34px;font-size:18px}
+.piece .pby{color:var(--accent);margin:-2px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .piece .pn{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pchip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:var(--pc);background:color-mix(in srgb,var(--pc) 16%,transparent);white-space:nowrap}
 .warn{color:var(--danger)}
@@ -224,22 +230,46 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 }
 /* sheet music */
 .pm .pm-inner.pm-sheet-grid{max-width:none;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
+.pm-viewer .pm-inner.pm-sheet-grid{grid-template-columns:minmax(0,1fr)!important;max-width:1100px;margin:0 auto}
+.pm-viewer .pm-sheet-col{height:calc(100vh - 70px);height:calc(100dvh - 70px)}
+.pm-viewer .pm-sheet-col .sheet-pages{flex:1 1 0;min-height:0;height:auto}
 .pm-sheet-col{display:flex;flex-direction:column;gap:6px;min-width:0}
 .sheet-pages{height:62vh;height:62dvh;overflow:auto;background:#fff;border-radius:12px;border:1px solid var(--line);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .sheet-page{display:block;width:100%;height:auto;background:#fff}
-.sheet-page + .sheet-page{border-top:6px solid var(--surface2)}
+.sheet-pg{position:relative;box-sizing:border-box}
+.sheet-pg + .sheet-pg{border-top:6px solid var(--surface2)}
+.sheet-pages.fit-page .sheet-pg{height:100%}
 .sheet-pages.fit-page .sheet-page{width:auto;height:auto;max-width:100%;max-height:100%;margin:0 auto} /* fits the space, keeps its shape */
-.sheet-nav{display:flex;justify-content:center;align-items:center;gap:14px}
+.sheet-ink{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.sheet-pages.inking{box-shadow:inset 0 0 0 2px var(--accent)}
+.sheet-pages.inking .sheet-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
+.sheet-pages.inking[data-tool=text] .sheet-ink{cursor:text}
+.sheet-pages.inking[data-tool=erase] .sheet-ink{cursor:cell}
+.ink-text{position:absolute;z-index:2;min-width:140px;max-width:70%;background:rgba(255,255,255,.95);border:1.5px dashed var(--accent);border-radius:6px;padding:2px 6px;font-weight:600;font-family:Inter,system-ui,sans-serif;line-height:1.2;resize:none;field-sizing:content;outline:none}
+.ink-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px}
+.ink-tool{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:16px;line-height:1;cursor:pointer;padding:0}
+.ink-tool.on{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:var(--accent)}
+.ink-col{width:26px;height:26px;border-radius:50%;background:var(--c);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.ink-col.on{box-shadow:0 0 0 2px var(--accent)}
+.ink-sep{width:1px;height:22px;background:var(--line);margin:0 3px}
+.sheet-nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 14px}
 @media (min-width:740px) and (orientation:portrait){ .sheet-pages{height:70vh;height:70dvh} }
 .pm-sheet-side{display:grid;gap:12px;min-width:0;align-content:start}
 .sheet-files{display:grid;gap:6px}
-.sheet-file{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;background:var(--surface2);border-radius:12px;padding:6px 6px 6px 12px;font-size:14px;min-width:0}
+.sheet-add{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.sheet-add .btn{flex:1 1 auto;padding:9px 12px}
+.sheet-move{display:flex;gap:0;margin-left:auto;grid-column:2;grid-row:1/3}
+.sheet-file > span:nth-child(2){grid-column:1;grid-row:2}
+.sheet-move .btn.icon{width:34px;height:34px}
+.sheet-move .btn:disabled{opacity:.3}
+.sheet-file{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:0;align-items:center;background:var(--surface2);border-radius:12px;padding:6px 6px 6px 12px;font-size:14px;min-width:0}
 .sheet-file span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (orientation:landscape) and (min-width:640px){
   .pm .pm-inner.pm-sheet-grid{grid-template-columns:minmax(0,2.3fr) minmax(250px,1fr);grid-template-rows:auto minmax(0,1fr)}
   .pm-sheet-grid .pm-top{grid-column:1/-1}
-  .sheet-pages{height:calc(100vh - 120px);height:calc(100dvh - 120px)}
-  .pm-sheet-side{max-height:calc(100dvh - 70px);overflow:auto}
+  .pm-sheet-col{height:calc(100vh - 70px);height:calc(100dvh - 70px)}
+  .pm-sheet-col .sheet-pages{flex:1 1 0;min-height:0;height:auto} /* the music takes what the controls leave */
+  .pm-sheet-side{max-height:calc(100dvh - 70px);overflow-y:auto;overflow-x:hidden}
 }
 /* practice view */
 body.pm-open{overflow:hidden}
@@ -488,11 +518,13 @@ function mergeData(a, b){
   const unlocked = {...(b.unlocked||{})};
   for (const [k,v] of Object.entries(a.unlocked||{})) if (!unlocked[k] || v < unlocked[k]) unlocked[k] = v;
   // pieces: newest edit wins per id; if two devices created the same piece separately, keep the newer one per name
-  const pm = new Map();
+  const pm = new Map(), marksBy = new Map();
   for (const p of [...(a.pieces||[]), ...(b.pieces||[])]) {
     const cur = pm.get(p.id);
     if (!cur || (p.updated||0) > (cur.updated||0)) pm.set(p.id, p);
+    if (p.marks) { const m = marksBy.get(p.id) || {}; for (const [k, v] of Object.entries(p.marks)) if (!m[k] || (v.u||0) > (m[k].u||0)) m[k] = v; marksBy.set(p.id, m); }
   }
+  for (const [id, m] of marksBy) { const p = pm.get(id); if (p && JSON.stringify(p.marks || {}) !== JSON.stringify(m)) pm.set(id, {...p, marks: m}); }
   const byName = new Map();
   for (const p of pm.values()) {
     if (deleted[p.id] && deleted[p.id] >= (p.updated||0)) continue;
@@ -911,11 +943,17 @@ function hbars(rows, fmt = fmtMin){
 }
 const legend = () => `<div class="legend">Less <i style="background:var(--surface2)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div>`;
 
+const pieceMins = s => {
+  const ps = s.pieces || []; if (!ps.length) return [];
+  const pm = s.pieceMin;
+  if (Array.isArray(pm) && pm.length === ps.length) return ps.map((n, i) => [n, Math.max(0, +pm[i] || 0)]);
+  return ps.map(n => [n, s.minutes / ps.length]);
+};
 function aggregate(list){
   const focus = {}, pieces = {}, wd = [0,0,0,0,0,0,0], tod = {Morning:0, Afternoon:0, Evening:0, Night:0};
   for (const s of list) {
     (s.focus||[]).forEach(f => focus[f] = (focus[f]||0) + s.minutes);
-    (s.pieces||[]).forEach(p => pieces[p] = (pieces[p]||0) + s.minutes / s.pieces.length); // split the session across its pieces
+    pieceMins(s).forEach(([p, m]) => pieces[p] = (pieces[p]||0) + m); // the time you gave each piece (even split if not set)
     wd[(parse(s.date).getDay()+6)%7] += s.minutes;
     if (s.start) { const h = new Date(s.start).getHours(); tod[h>=5&&h<12?'Morning':h>=12&&h<17?'Afternoon':h>=17&&h<22?'Evening':'Night'] += s.minutes; }
   }
@@ -937,11 +975,11 @@ const agoDays = n => n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
 function pieceList(){
   const m = new Map();
   for (const p of S.pieces) m.set(pkey(p.name), {key:pkey(p.name), name:p.name, rec:p, minutes:0, sessions:0, first:null, last:null, tempos:{}, notes:[]});
-  for (const s of S.sessions) for (const n of s.pieces||[]) {
+  for (const s of S.sessions) for (const [n, pmin] of pieceMins(s)) {
     const k = pkey(n); if (!k) continue;
     let o = m.get(k);
     if (!o) { o = {key:k, name:n.trim(), rec:null, minutes:0, sessions:0, first:null, last:null, tempos:{}, notes:[]}; m.set(k, o); }
-    o.minutes += s.minutes / s.pieces.length; o.sessions++;
+    o.minutes += pmin; o.sessions++;
     if (!o.first || s.date < o.first) o.first = s.date;
     if (!o.last || s.date > o.last) o.last = s.date;
     if (s.bpm) o.tempos[s.date] = Math.max(o.tempos[s.date]||0, s.bpm);
@@ -955,6 +993,8 @@ function pieceList(){
   }).sort((a,b) => (b.last||'').localeCompare(a.last||'') || a.name.localeCompare(b.name));
 }
 const findPiece = key => pieceList().find(p => p.key === key);
+const libBy = name => { const n = normName(name || ''); const l = n && PIECE_LIBRARY.find(([x]) => normName(x) === n); return l ? l[1] : ''; };
+const pieceBy = p => (p.rec && p.rec.by) || libBy(p.name);
 const needsAttention = p => (p.status === 'learning' || p.status === 'polishing') && p.idle !== null && p.idle >= 7;
 
 // Create the record for a piece on first edit.
@@ -989,6 +1029,7 @@ function pieceCard(p){
   const prog = p.target && p.best ? Math.min(1, p.best / p.target) : null;
   return `<button class="piece" data-act="piece" data-k="${esc(p.key)}" style="--pc:${st.color}">
     <div class="row between" style="gap:8px"><b class="pn">${esc(p.name)}</b><span class="pchip">${st.label}</span></div>
+    ${pieceBy(p) ? `<div class="small pby">${esc(pieceBy(p))}</div>` : ''}
     <div class="small muted">${p.sessions ? `${fmtMin(p.minutes)} · ${p.sessions} session${p.sessions>1?'s':''}` : 'Not practiced yet'}</div>
     ${p.last ? `<div class="small ${warn ? 'warn' : 'muted'}">${warn ? '⚠ ' : ''}Last played ${agoDays(p.idle)}</div>` : ''}
     ${prog !== null ? `<div class="row" style="gap:8px;margin-top:6px"><div class="bar" style="flex:1;height:6px"><i style="width:${(prog*100).toFixed(0)}%"></i></div><span class="tiny muted">♩ ${p.best}/${p.target}</span></div>` : ''}
@@ -1000,6 +1041,7 @@ function pieceSheet(key){
   const notes = p.notes.slice(-4).reverse();
   openSheet(`
     <div class="row between" style="margin-bottom:6px"><h2 style="min-width:0;overflow-wrap:anywhere">${esc(p.name)}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    ${pieceBy(p) ? `<div class="small" style="margin:-2px 0 4px;color:var(--accent)">${esc(pieceBy(p))}</div>` : ''}
     <div class="small muted" style="margin-bottom:14px">${p.first ? `Practicing since ${parse(p.first).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}` : 'Not practiced yet'}</div>
     <div class="stack">
       <div><div class="lbl">Stage</div>
@@ -1016,13 +1058,19 @@ function pieceSheet(key){
         ${p.tempos.length ? lineChart(p.tempos, p.target) : `<div class="small muted">Log a tempo with your sessions (or use the metronome during the timer) to see it climb here.</div>`}</div>
       ${notes.length ? `<div><div class="lbl">Recent notes</div>${notes.map(([d,n]) => `<div class="small" style="margin:6px 0"><span class="muted">${parse(d).toLocaleDateString(undefined,{day:'numeric',month:'short'})} ·</span> ${esc(n)}</div>`).join('')}</div>` : ''}
       <button class="btn primary big" data-act="pPractise" data-k="${esc(p.key)}">${icon('play')} Practise this piece</button>
+      ${sheetFiles(p.rec).length ? `<button class="btn big" data-act="pView" data-k="${esc(p.key)}">🎼 Open the music · ✏️ write on it</button>` : ''}
       <div data-sheetlist="${esc(p.key)}"><div class="lbl">Sheet music</div>
-        ${sheetFiles(p.rec).length ? `<div class="sheet-files">${sheetFiles(p.rec).map(f => `<div class="sheet-file"><span>${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name)}</span><span class="tiny muted">${Math.max(1, Math.round(f.size / 1024))} KB · ${f.local ? (SY.repo ? 'uploading…' : 'this device only') : 'synced 🔒'}</span><button class="btn icon ghost" data-act="pSheetDel" data-k="${esc(p.key)}" data-v="${f.id}" aria-label="Remove ${esc(f.name)}">${icon('trash')}</button></div>`).join('')}</div>` : `<div class="small muted">Add a PDF or photos of the score. They show up full-screen while you practise this piece.</div>`}
-        <button class="btn" style="margin-top:8px" data-act="pSheetAdd" data-k="${esc(p.key)}">${icon('plus')} Add PDF or photos</button></div>
+        ${sheetFiles(p.rec).length ? `<div class="sheet-files">${sheetFiles(p.rec).map((f, i, all) => `<div class="sheet-file"><span>${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name)}</span><span class="tiny muted">${Math.max(1, Math.round(f.size / 1024))} KB · ${f.local ? (SY.repo ? 'uploading…' : 'this device only') : 'synced 🔒'}</span><span class="sheet-move">${all.length > 1 ? `<button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(f.name)} earlier">↑</button><button class="btn icon ghost" data-act="pSheetMove" data-k="${esc(p.key)}" data-v="${f.id}" data-d="1" ${i < all.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(f.name)} later">↓</button>` : ''}<button class="btn icon ghost" data-act="pSheetDel" data-k="${esc(p.key)}" data-v="${f.id}" aria-label="Remove ${esc(f.name)}">${icon('trash')}</button></span></div>`).join('')}</div>
+        <div class="tiny muted" style="margin-top:6px">Shown in this order, one after another. Use ↑ ↓ to change it.</div>` : `<div class="small muted">Add a PDF or photos of the score, one photo per page. They show up full-screen while you practise this piece.</div>`}
+        <div class="sheet-add"><button class="btn" data-act="pSheetAdd" data-v="camera" data-k="${esc(p.key)}">📷 Take a photo</button><button class="btn" data-act="pSheetAdd" data-v="photos" data-k="${esc(p.key)}">🖼️ Add photos</button><button class="btn" data-act="pSheetAdd" data-v="pdf" data-k="${esc(p.key)}">📄 Add PDF</button></div></div>
       <div><div class="lbl">Recognition</div><div class="small muted">${inLibrary(p.name) ? '📚 In the built-in library: recognised from its opening. ' : ''}${p.rec?.fp?.from?.length ? `🎧 Learned from ${p.rec.fp.from.length} session${p.rec.fp.from.length > 1 ? 's' : ''}: Keystreak recognises it when you play it on your piano. <a href="#" data-act="pForget" data-k="${esc(p.key)}">Forget</a>` : '🎧 Not learned yet. Save a piano session tagged with only this piece and Keystreak will learn to recognise it.'}</div></div>
-      <div><div class="lbl">Rename</div>
-        <div class="row" style="gap:8px"><input id="p-rename" value="${esc(p.name)}" style="flex:1;min-width:0"><button class="btn" data-act="pRename" data-k="${esc(p.key)}">Save</button></div>
-        <div class="tiny muted" style="margin-top:6px">Also renames it in past sessions.</div></div>
+      <div><div class="lbl">Details</div>
+        <div class="stack" style="gap:8px">
+          <label class="f">Name <input id="p-rename" value="${esc(p.name)}"></label>
+          <label class="f">Composer or artist <input id="p-by" value="${esc((p.rec && p.rec.by) || '')}" placeholder="${esc(libBy(p.name) || 'e.g. Chopin, Yiruma, Ludovico Einaudi')}" autocomplete="off"></label>
+          <button class="btn" data-act="pRename" data-k="${esc(p.key)}">Save details</button>
+        </div>
+        <div class="tiny muted" style="margin-top:6px">Renaming also renames it in past sessions.</div></div>
       ${p.sessions ? '' : `<button class="btn danger ghost" data-act="pRemove" data-k="${esc(p.key)}">${icon('trash')} Remove piece</button>`}
     </div>`);
 }
@@ -1034,10 +1082,16 @@ function addPieceSheet(){
       <label class="f">Name <input id="np-name" list="libList" placeholder="e.g. Chopin – Waltz in A minor" autocomplete="off"></label>
       <datalist id="libList">${PIECE_LIBRARY.map(([n, by]) => `<option value="${esc(n)}">${esc(by)}</option>`).join('')}</datalist>
       <div class="tiny muted">📚 Start typing to see pieces from the built-in library, which Keystreak can recognise straight away.</div>
+      <label class="f">Composer or artist <input id="np-by" placeholder="Optional, e.g. Chopin, Yiruma, Einaudi" autocomplete="off"></label>
       <label class="f">Target tempo (BPM) <input id="np-target" type="number" inputmode="numeric" min="20" max="300" placeholder="Optional"></label>
       <button class="btn primary big" data-act="pCreate">Add piece</button>
     </div>`);
-  setTimeout(() => document.getElementById('np-name')?.focus(), 50);
+  setTimeout(() => {
+    const nm = document.getElementById('np-name'), by = document.getElementById('np-by'); if (!nm) return; nm.focus();
+    // picking a library piece fills in its composer (unless you've typed one)
+    nm.addEventListener('input', () => { const l = libBy(nm.value); if (l && (!by.value || by.dataset.auto)) { by.value = l; by.dataset.auto = '1'; } else if (!l && by.dataset.auto) { by.value = ''; delete by.dataset.auto; } });
+    by.addEventListener('input', () => { delete by.dataset.auto; });
+  }, 50);
 }
 
 /* ============ guided routines ============ */
@@ -1176,6 +1230,23 @@ function practiceHTML(){
     </div>
   </div></div>`;
 }
+const sheetColHTML = () => `<div class="pm-sheet-col">
+      <div id="sheetSlot" class="sheet-pages"></div>
+      <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage" ${INK.on ? 'hidden' : ''}></span><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
+        ${INK.on ? '' : `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="sheetFit">${S.settings.sheetFit === 'page' ? 'Fit width' : 'Whole page'}</button>`}${inkBarHTML()}</div>
+    </div>`;
+let VIEWER = null; // a piece's music open outside a session
+function viewerHTML(){
+  const p = findPiece(pkey(VIEWER)), by = p ? pieceBy(p) : '';
+  return `<div class="pm pm-sheetmode pm-viewer" role="dialog" aria-modal="true" aria-label="Sheet music"><div class="pm-inner pm-sheet-grid">
+    <div class="pm-top">
+      <span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎼 <b>${esc(VIEWER)}</b>${by ? ` <span class="muted">· ${esc(by)}</span>` : ''}</span>
+      <span class="row" style="gap:6px"><button class="btn" style="padding:7px 12px" data-act="viewPractise">${icon('play')} Practise</button>
+        <button class="btn icon ghost" data-act="viewClose" aria-label="Close">${icon('x')}</button></span>
+    </div>
+    ${sheetColHTML()}
+  </div></div>`;
+}
 function practiceSheetHTML(){
   const T = S.timer, r = T.routine, name = currentSheetPiece();
   const label = r ? `${esc(r.name)} · block ${Math.min(r.idx+1, r.blocks.length)} of ${r.blocks.length}` : T.auto ? '🎹 Listening' : 'Practising';
@@ -1188,11 +1259,7 @@ function practiceSheetHTML(){
         ${pianoPill()}<button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
     </div>
     ${pianoAlert().replace('class="pm-alert"', 'class="pm-alert" style="grid-column:1/-1"')}
-    <div class="pm-sheet-col">
-      <div id="sheetSlot" class="sheet-pages"></div>
-      <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage"></span><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
-        <button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="sheetFit">${S.settings.sheetFit === 'page' ? 'Fit width' : 'Whole page'}</button></div>
-    </div>
+    ${sheetColHTML()}
     <div class="pm-sheet-side">
       ${r ? `<div class="card pm-card">${routineMainHTML()}</div>` : ''}
       ${piano}
@@ -1291,6 +1358,8 @@ function midiBind(){
   // the piano's MIDI input, so recordings and drills can play on the piano itself
   MIDI.out = null; const ins = new Set(MIDI.names);
   for (const o of (MIDI.access.outputs && MIDI.access.outputs.values ? MIDI.access.outputs.values() : [])) if (o.state !== 'disconnected' && (!MIDI.out || ins.has(o.name))) MIDI.out = o;
+  if (MIDI.out && MIDI.out.connection !== 'open' && MIDI.out.open) MIDI.out.open().catch(() => {});
+  if (!MIDI.out) { MIDI.q = []; MIDI.on.clear(); }
   const st = document.getElementById('midiStatus'); if (st) st.textContent = midiStatusText();
   pianoStateChanged();
 }
@@ -1306,7 +1375,11 @@ function pianoStateChanged(){
   const st = pianoState(), was = MIDI.lastState; MIDI.lastState = st;
   document.querySelectorAll('.piano-pill').forEach(el => { el.outerHTML = pianoPill(); });
   if (was === undefined || was === st) return; // first check, or nothing changed
-  if (st === 'lost' && was === 'on') { toast('🎹 Piano disconnected' + (S.timer ? ': notes aren’t being recorded' : '')); try { navigator.vibrate?.([120, 80, 120]); } catch(e){} }
+  if (st === 'lost' && was === 'on') {
+    const afterSend = performance.now() - (MIDI.lastSendAt || -1e9) < 3000;
+    if (afterSend) { try { localStorage.setItem('ks-send-drops', String(sendDrops() + 1)); } catch(e){} }
+    toast('🎹 Piano disconnected' + (afterSend ? ' while playing sound on it. If it keeps happening, turn off “Play sounds on my piano” in Settings' : S.timer ? ': notes aren’t being recorded' : ''), afterSend ? () => ACT.pianoSettings() : undefined);
+    try { navigator.vibrate?.([120, 80, 120]); } catch(e){} }
   if (st === 'on' && was === 'lost') toast(`🎹 Piano connected: ${MIDI.names.join(', ')}`);
   if (S.timer || TR.open) render(); // show or clear the warning in the practice view
 }
@@ -1324,6 +1397,7 @@ function pianoInfoSheet(){
     <div class="stack">
       <div class="small">${st === 'on' ? `Connected: <b>${esc(MIDI.names.join(', '))}</b>` : 'Keystreak can’t see your piano right now. It checks again every 10 seconds.'}</div>
       ${last !== null ? `<div class="small muted">Last note received ${last < 60 ? last + ' s' : Math.round(last / 60) + ' min'} ago (${noteName(MIDI.heard.n)})</div>` : ''}
+      ${sendDrops() ? `<div class="small muted">Dropped ${sendDrops()} time${sendDrops() > 1 ? 's' : ''} right after Keystreak played sound on it.${S.settings.midiSound !== false ? ' If this keeps happening, turn off “Play sounds on my piano” in Piano settings.' : ''}</div>` : ''}
       ${st === 'lost' ? '<div class="small muted">If it doesn’t come back: check the cable or Bluetooth, switch the piano off and on, then tap Reconnect.</div>' : ''}
       <button class="btn ${st === 'on' ? '' : 'primary'} big" data-act="pianoReconnect">${icon('cloud')} Reconnect</button>
       <button class="btn ghost" data-act="pianoSettings">Piano settings</button>
@@ -1332,7 +1406,34 @@ function pianoInfoSheet(){
 
 
 const pianoSound = () => S.settings.midiSound !== false && !!MIDI.out && MIDI.out.state !== 'disconnected';
-const midiSend = (bytes, at) => { try { MIDI.out.send(bytes, at); return true; } catch(e) { return false; } };
+const sendDrops = () => { try { return +localStorage.getItem('ks-send-drops') || 0; } catch(e) { return 0; } };
+// Everything sent to the piano goes through one queue: handed over at most ~150 ms ahead,
+// at least 3 ms apart, so the piano's USB input never gets a burst it can choke on.
+MIDI.q = []; MIDI.on = new Set();
+const MIDI_GAP = 3, MIDI_AHEAD = 150;
+function midiSend(bytes, at){
+  if (!MIDI.out) return false;
+  const t = at === undefined ? performance.now() : at, q = MIDI.q;
+  let i = q.length; while (i > 0 && q[i - 1].at > t) i--; // keep it sorted by time
+  q.splice(i, 0, {at: t, bytes}); midiPump(); return true;
+}
+function midiPump(){
+  clearTimeout(MIDI.pumpT); MIDI.pumpT = null;
+  const now = performance.now();
+  while (MIDI.q.length && MIDI.q[0].at < now + MIDI_AHEAD) {
+    const m = MIDI.q.shift(), at = Math.max(m.at, now, (MIDI.lastAt || 0) + MIDI_GAP);
+    try { MIDI.out.send(m.bytes, at); } catch(e) { MIDI.q = []; MIDI.on.clear(); return; }
+    MIDI.lastAt = at; MIDI.lastSendAt = now;
+    const [s, n, v] = m.bytes; if ((s & 0xF0) === 0x90 && v > 0) MIDI.on.add(n); else if ((s & 0xF0) === 0x80 || (s & 0xF0) === 0x90) MIDI.on.delete(n);
+  }
+  if (MIDI.q.length) MIDI.pumpT = setTimeout(midiPump, Math.max(10, Math.min(60, MIDI.q[0].at - now - MIDI_AHEAD + 5)));
+}
+// stop: forget what hasn't gone out yet, then lift the pedal and release only the keys still sounding
+function midiSilence(){
+  MIDI.q = []; clearTimeout(MIDI.pumpT); MIDI.pumpT = null;
+  if (!MIDI.out) return; const on = [...MIDI.on]; MIDI.on.clear();
+  midiSend([0xB0, 64, 0]); on.forEach(n => midiSend([0x80, n, 0]));
+}
 function pianoNote(n, v, whenMs, durMs){
   const t = performance.now() + whenMs;
   MIDI.sentAt[n] = t; midiSend([0x90, n, Math.max(1, Math.min(127, Math.round(v)))], t); midiSend([0x80, n, 0], t + durMs);
@@ -1556,7 +1657,7 @@ function recNotes(ev){ // pair note-on/off, holding notes while the sustain peda
   return notes.sort((a,b) => a.start - b.start);
 }
 function playStop(){ clearInterval(PLAY.iv); PLAY.iv = null;
-  if (PLAY.midi) { PLAY.midi = false; try { MIDI.out.clear && MIDI.out.clear(); } catch(e){} midiSend([0xB0, 64, 0]); midiSend([0xB0, 123, 0]); } // pedal up, all notes off
+  if (PLAY.midi) { PLAY.midi = false; midiSilence(); } // pedal up, release what's still sounding
   if (PLAY.out) { try { PLAY.out.gain.setTargetAtTime(0, MET.ctx.currentTime, 0.05); } catch(e){} } PLAY.out = null; PLAY.id = null; const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('play')} Play`; }
 async function playRec(id){
   if (PLAY.id === id) return playStop();
@@ -1567,14 +1668,14 @@ async function playRec(id){
     let i = 0; PLAY.id = id; PLAY.midi = true;
     const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('stop')} Stop`;
     const tick = () => {
-      const horizon = performance.now() + 1200;
+      const horizon = performance.now() + 400; // only a short way ahead: the send queue paces the rest
       while (i < ev.length && t0 + ev[i][0] - first < horizon) {
         const [t, type, n, v] = ev[i++], at = Math.max(performance.now(), t0 + t - first);
         if (type === 1) { MIDI.sentAt[n] = at; midiSend([0x90, n, v], at); } else if (type === 0) midiSend([0x80, n, 0], at); else midiSend([0xB0, 64, v], at);
       }
       if (i >= ev.length && performance.now() > t0 + ev[ev.length - 1][0] - first + 600) playStop();
     };
-    tick(); PLAY.iv = setInterval(tick, 200); return;
+    tick(); PLAY.iv = setInterval(tick, 100); return;
   }
   audioUnlock();
   const c = MET.ctx, notes = recNotes(rec.ev), t0 = c.currentTime + 0.2, first = notes.length ? notes[0].start : 0;
@@ -2475,15 +2576,28 @@ async function sheetBytes(f){ // device cache first, then your private repo
   await IDB.set('sheet:' + f.path, {type: f.type, bytes: bytes.buffer});
   return bytes;
 }
+async function shrinkPhoto(file){
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || file.size < 900 * 1024) return null;
+  try {
+    const bmp = await createImageBitmap(file, {imageOrientation: 'from-image'}), MAX = 2400, k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? blob : null;
+  } catch(e) { return null; }
+}
 async function addSheets(pieceName, files){
   const r = pieceRec(pieceName); r.sheet = r.sheet || {files: []};
   let added = 0;
   for (const file of files) {
-    if (file.size > 25 * 1024 * 1024) { toast(`${file.name} is over 25 MB`); continue; }
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!isPdf && !/^image\//.test(file.type)) { toast(`${file.name}: use a PDF or a photo`); continue; }
-    const bytes = new Uint8Array(await file.arrayBuffer()), ext = isPdf ? 'pdf' : ((file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg');
-    const f = {id: uid(), name: file.name.slice(0, 80), type: isPdf ? 'application/pdf' : file.type, path: `sheets/${r.id}/${uid()}.${ext}`, size: file.size, local: true, added: Date.now()};
+    if (file.size > (isPdf ? 25 : 60) * 1024 * 1024) { toast(`${file.name} is over ${isPdf ? 25 : 60} MB`); continue; }
+    const small = isPdf ? null : await shrinkPhoto(file), src = small || file;
+    if (src.size > 25 * 1024 * 1024) { toast(`${file.name} is over 25 MB`); continue; }
+    const bytes = new Uint8Array(await src.arrayBuffer()), ext = isPdf ? 'pdf' : small ? 'jpg' : ((file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg');
+    const nice = /^image\.(jpe?g|png)$|^IMG[_-]|^PXL_|^\d{8}_/i.test(file.name) ? `Photo ${sheetFiles(r).filter(x => x.type !== 'application/pdf').length + 1}` : file.name; // camera names mean nothing
+    const f = {id: uid(), name: nice.slice(0, 80), type: isPdf ? 'application/pdf' : (small ? 'image/jpeg' : file.type), path: `sheets/${r.id}/${uid()}.${ext}`, size: bytes.length, local: true, added: Date.now()};
     await IDB.set('sheet:' + f.path, {type: f.type, bytes: bytes.buffer});
     r.sheet.files.push(f); added++;
   }
@@ -2506,7 +2620,9 @@ function uploadPendingSheets(){ // files added offline or before sync was on
 async function removeSheet(pieceName, fid){
   const r = pieceByName(pieceName); if (!r || !r.sheet) return;
   const f = r.sheet.files.find(x => x.id === fid); if (!f) return;
-  r.sheet.files = r.sheet.files.filter(x => x !== f); r.updated = Date.now(); SHEET.key = null; save();
+  r.sheet.files = r.sheet.files.filter(x => x !== f);
+  if (r.marks) for (const k of Object.keys(r.marks)) if (k.startsWith(f.id + ':')) r.marks[k] = {u: Date.now(), s: []};
+  r.updated = Date.now(); SHEET.key = null; save();
   IDB.del('sheet:' + f.path);
   if (SY.repo && !f.local) { try { const j = await gh(repoPath(f.path)); await gh(repoPath(f.path), {method:'DELETE', body: JSON.stringify({message: 'Remove sheet music', sha: j.sha})}); } catch(e){} }
 }
@@ -2522,7 +2638,8 @@ function loadPdfJs(){
   }));
 }
 async function buildSheetEl(p, width){
-  const wrap = document.createElement('div'); wrap.className = 'sheet-pages' + (S.settings.sheetFit === 'page' ? ' fit-page' : ''); wrap.id = 'sheetSlot';
+  const wrap = document.createElement('div'); wrap.className = 'sheet-pages' + (S.settings.sheetFit === 'page' ? ' fit-page' : ''); wrap.id = 'sheetSlot'; wrap.dataset.pid = p.id;
+  const addPage = (el, fid, n) => { const pg = document.createElement('div'); pg.className = 'sheet-pg'; pg.dataset.f = fid; pg.dataset.pg = n; const ink = document.createElement('canvas'); ink.className = 'sheet-ink'; pg.append(el, ink); wrap.appendChild(pg); };
   for (const f of sheetFiles(p)) {
     let bytes;
     try { bytes = await sheetBytes(f); } catch(e) { const m = document.createElement('div'); m.className = 'nudge small'; m.style.margin = '12px'; m.textContent = `${f.name}: ${e.message}`; wrap.appendChild(m); continue; }
@@ -2533,20 +2650,225 @@ async function buildSheetEl(p, width){
         const vp = page.getViewport({scale: Math.min(3, width * (window.devicePixelRatio || 1) / vp1.width)});
         const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.className = 'sheet-page';
         await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
-        wrap.appendChild(c);
+        addPage(c, f.id, i);
       }
     } else {
       const img = new Image(); img.className = 'sheet-page'; img.alt = f.name;
       img.src = URL.createObjectURL(new Blob([bytes], {type: f.type}));
-      wrap.appendChild(img);
+      addPage(img, f.id, 1);
     }
   }
   if (!wrap.children.length) wrap.innerHTML = '<div class="small muted" style="padding:20px">No pages to show.</div>';
   wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; sheetPageLabel(); }, {passive: true});
+  inkWire(wrap);
   return wrap;
 }
+/* ============ writing on the music ============ */
+// Marks belong to the piece: rec.marks[fileId + ':' + page] = {u: last edit, s: [mark…]}.
+// Points are stored as fractions of the page (0..1), so they line up at any size, and sync merges them page by page.
+// A mark is {t:'pen'|'hi', c:colour, w:width (share of page width), p:[x,y,f, x,y,f…]} or {t:'text', c, w:size, x, y, txt}.
+const INK = {on: false, tool: 'pen', color: '#1b1b1b', undo: [], stylus: false};
+const INK_COLORS = [['#1b1b1b', 'Black'], ['#d62f2f', 'Red'], ['#2563eb', 'Blue'], ['#15803d', 'Green']];
+const INK_TOOLS = [['pen', '✏️', 'Pen'], ['hi', '🖍️', 'Highlighter'], ['text', '🔤', 'Text'], ['erase', '🧽', 'Eraser']];
+const INK_W = {pen: 0.0035, hi: 0.02, text: 0.03};
+const HI_COLOR = '#ffd43b';
+const inkRecOf = wrap => S.pieces.find(p => p.id === wrap.dataset.pid);
+const inkKey = pg => pg.dataset.f + ':' + pg.dataset.pg;
+const inkMarks = (rec, k) => (rec && rec.marks && rec.marks[k] && rec.marks[k].s) || [];
+function inkSet(rec, k, list, undoable = true){
+  if (!rec) return;
+  if (undoable) { INK.undo.push({pid: rec.id, k, before: inkMarks(rec, k)}); if (INK.undo.length > 60) INK.undo.shift(); }
+  rec.marks = rec.marks || {};
+  rec.marks[k] = {u: Date.now(), s: list};
+  rec.updated = Date.now(); save();
+}
+function inkMarkCount(rec){ return rec && rec.marks ? Object.values(rec.marks).reduce((a, m) => a + (m.s ? m.s.length : 0), 0) : 0; }
+
+// draw
+function inkPaint(g, m, W, H){
+  if (m.t === 'text') {
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = m.c; g.textBaseline = 'top';
+    const fs = m.w * W; g.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    String(m.txt).split('\n').forEach((line, i) => g.fillText(line, m.x * W, m.y * H + i * fs * 1.2));
+    return;
+  }
+  const p = m.p; if (!p || p.length < 3) return;
+  g.globalCompositeOperation = m.t === 'hi' ? 'multiply' : 'source-over'; g.globalAlpha = m.t === 'hi' ? 0.45 : 1;
+  g.strokeStyle = m.c; g.fillStyle = m.c; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (p.length === 3) { g.beginPath(); g.arc(p[0] * W, p[1] * H, m.w * W * (p[2] || 1) / 2, 0, Math.PI * 2); g.fill(); return; }
+  if (m.t === 'hi' || p.every((v, i) => i % 3 !== 2 || v === p[2])) { // one width: one smooth path (no darker joints on the highlighter)
+    g.lineWidth = m.w * W * (p[2] || 1); g.beginPath(); g.moveTo(p[0] * W, p[1] * H);
+    for (let i = 3; i < p.length - 3; i += 3) { const mx = (p[i] + p[i + 3]) / 2, my = (p[i + 1] + p[i + 4]) / 2; g.quadraticCurveTo(p[i] * W, p[i + 1] * H, mx * W, my * H); }
+    g.lineTo(p[p.length - 3] * W, p[p.length - 2] * H); g.stroke(); return;
+  }
+  for (let i = 3; i < p.length; i += 3) { // stylus pressure: each bit gets its own width
+    g.lineWidth = m.w * W * (p[i - 1] + p[i + 2]) / 2; g.beginPath(); g.moveTo(p[i - 3] * W, p[i - 2] * H); g.lineTo(p[i] * W, p[i + 1] * H); g.stroke();
+  }
+}
+function inkDraw(pg){
+  const cv = pg.querySelector('.sheet-ink'); if (!cv || !cv.width) return;
+  const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+  for (const m of inkMarks(inkRecOf(pg.parentNode), inkKey(pg))) inkPaint(g, m, cv.width, cv.height);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+// keep each page's ink layer exactly over the page (both "Fit width" and "Whole page")
+function inkFit(pg){
+  const page = pg.querySelector('.sheet-page'), cv = pg.querySelector('.sheet-ink'); if (!page || !cv) return;
+  const w = page.offsetWidth, h = page.offsetHeight; if (!w || !h) return;
+  Object.assign(cv.style, {left: page.offsetLeft + 'px', top: page.offsetTop + 'px', width: w + 'px', height: h + 'px'});
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  inkDraw(pg);
+}
+const inkRedrawAll = wrap => wrap && wrap.querySelectorAll('.sheet-pg').forEach(inkFit);
+function inkApply(){ const el = document.getElementById('sheetSlot'); if (el) { el.classList.toggle('inking', INK.on); el.dataset.tool = INK.tool; } }
+
+// simplify a stroke (Ramer–Douglas–Peucker) so synced data stays small
+function inkSimplify(p, eps){
+  const n = p.length / 3; if (n < 3) return p;
+  const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+  const stack = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop(); let best = 0, at = -1;
+    const ax = p[a * 3], ay = p[a * 3 + 1], dx = p[b * 3] - ax, dy = p[b * 3 + 1] - ay, len = Math.hypot(dx, dy) || 1e-9;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs(dy * (p[i * 3] - ax) - dx * (p[i * 3 + 1] - ay)) / len + Math.abs(p[i * 3 + 2] - p[a * 3 + 2]) * 0.002;
+      if (d > best) { best = d; at = i; }
+    }
+    if (best > eps && at > 0) { keep[at] = 1; stack.push([a, at], [at, b]); }
+  }
+  const out = []; for (let i = 0; i < n; i++) if (keep[i]) out.push(+p[i * 3].toFixed(4), +p[i * 3 + 1].toFixed(4), +p[i * 3 + 2].toFixed(2));
+  return out;
+}
+// is (x, y) on this mark? r = reach as a share of page width; asp = page width / height
+function inkHit(m, x, y, r, asp){
+  if (m.t === 'text') {
+    const lines = String(m.txt).split('\n'), wide = Math.max(...lines.map(l => l.length)) * m.w * 0.6, tall = lines.length * m.w * 1.2 * asp;
+    return x >= m.x - r && x <= m.x + wide + r && y >= m.y - r * asp && y <= m.y + tall + r * asp;
+  }
+  const p = m.p, rr = r + m.w / 2;
+  for (let i = 0; i < p.length; i += 3) {
+    const ax = p[i], ay = p[i + 1] / asp, bx = i + 3 < p.length ? p[i + 3] : ax, by = i + 3 < p.length ? p[i + 4] / asp : ay;
+    const qx = x, qy = y / asp, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / l2)) : 0;
+    if (Math.hypot(qx - ax - t * dx, qy - ay - t * dy) <= rr) return true;
+  }
+  return false;
+}
+
+// pointers: one finger / pen / mouse writes; two fingers scroll. Once a stylus is seen, fingers only scroll (palm rejection).
+function inkWire(wrap){
+  const pts = new Map(); let cur = null, pan = null;
+  const posOf = (cv, e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
+  const endStroke = keepIt => {
+    if (!cur) return; const c = cur; cur = null;
+    if (c.erased) { inkSet(inkRecOf(wrap), c.k, c.list, false); return; }
+    if (!keepIt || c.t === 'erase') { inkDraw(c.pg); return; }
+    const p = inkSimplify(c.p, c.t === 'hi' ? 0.0015 : 0.0006), rec = inkRecOf(wrap);
+    inkSet(rec, c.k, [...inkMarks(rec, c.k), {t: c.t, c: c.c, w: c.w, p}]); inkDraw(c.pg);
+  };
+  const erase = (c, x, y, asp) => {
+    const before = c.list.length; c.list = c.list.filter(m => !inkHit(m, x, y, 0.012, asp));
+    if (c.list.length !== before) {
+      if (!c.erased) { const rec = inkRecOf(wrap); INK.undo.push({pid: rec.id, k: c.k, before: inkMarks(rec, c.k)}); }
+      c.erased = true; const rec = inkRecOf(wrap); rec.marks = rec.marks || {}; rec.marks[c.k] = {u: Date.now(), s: c.list}; inkDraw(c.pg);
+    }
+  };
+  wrap.addEventListener('pointerdown', e => {
+    const cv = e.target.closest && e.target.closest('.sheet-ink'); if (!INK.on || !cv) return;
+    if (e.pointerType === 'pen') INK.stylus = true;
+    pts.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
+    const fingers = [...pts.values()].filter(q => q.type === 'touch').length;
+    if (e.pointerType === 'touch' && (fingers >= 2 || INK.stylus)) { // scroll instead of writing
+      if (cur && cur.pointer !== undefined && pts.get(cur.pointer)?.type === 'touch') { cur = null; inkDraw(cv.parentNode); }
+      pan = {y: e.clientY, x: e.clientX}; return;
+    }
+    if (cur) return;
+    e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch(err){}
+    const pg = cv.parentNode, [x, y, r] = posOf(cv, e), k = inkKey(pg);
+    if (INK.tool === 'text') { cur = {t: 'text', pg, k, x, y, pointer: e.pointerId}; return; }
+    const f = e.pointerType === 'pen' && e.pressure > 0 ? Math.max(0.4, Math.min(1.8, 0.35 + e.pressure * 1.3)) : 1;
+    cur = {t: INK.tool, pg, k, cv, pointer: e.pointerId, c: INK.tool === 'hi' ? HI_COLOR : INK.color, w: INK_W[INK.tool] || INK_W.pen, p: [x, y, f]};
+    if (INK.tool === 'erase') { cur.list = inkMarks(inkRecOf(wrap), k).slice(); erase(cur, x, y, r.width / r.height); }
+    else { const g = cv.getContext('2d'); inkPaint(g, {t: cur.t, c: cur.c, w: cur.w, p: cur.p}, cv.width, cv.height); g.globalAlpha = 1; }
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!INK.on) return;
+    const q = pts.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; }
+    if (pan && e.pointerType === 'touch') { // scroll with the average of the fingers
+      const touches = [...pts.values()].filter(t => t.type === 'touch'), ay = touches.reduce((a, t) => a + t.y, 0) / touches.length;
+      wrap.scrollTop -= ay - pan.y; pan.y = ay; SHEET.scroll = wrap.scrollTop; sheetPageLabel(); return;
+    }
+    if (!cur || cur.pointer !== e.pointerId || cur.t === 'text') return;
+    e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs.length ? evs : [e]) {
+      const [x, y, r] = posOf(cur.cv, ev);
+      if (cur.t === 'erase') { erase(cur, x, y, r.width / r.height); continue; }
+      const n = cur.p.length, lx = cur.p[n - 3], ly = cur.p[n - 2];
+      if (Math.hypot(x - lx, (y - ly) * r.height / r.width) < 0.0012) continue;
+      const f = ev.pointerType === 'pen' && ev.pressure > 0 ? Math.max(0.4, Math.min(1.8, 0.35 + ev.pressure * 1.3)) : 1;
+      cur.p.push(x, y, f);
+      if (cur.t === 'pen') { const g = cur.cv.getContext('2d'); inkPaint(g, {t: 'pen', c: cur.c, w: cur.w, p: cur.p.slice(-6)}, cur.cv.width, cur.cv.height); g.globalAlpha = 1; }
+    }
+    if (cur.t === 'hi') { inkDraw(cur.pg); const g = cur.cv.getContext('2d'); inkPaint(g, {t: 'hi', c: cur.c, w: cur.w, p: cur.p}, cur.cv.width, cur.cv.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (pan && ![...pts.values()].some(t => t.type === 'touch')) pan = null;
+    if (!cur || cur.pointer !== e.pointerId) return;
+    if (cur.t === 'text') { const c = cur; cur = null; if (e.type === 'pointerup') inkTextAt(wrap, c.pg, c.x, c.y); return; }
+    endStroke(e.type === 'pointerup');
+  };
+  wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(entries => entries.forEach(en => { const pg = en.target.closest('.sheet-pg'); if (pg) inkFit(pg); })); wrap.querySelectorAll('.sheet-page').forEach(el => ro.observe(el)); }
+  wrap.querySelectorAll('img.sheet-page').forEach(img => img.addEventListener('load', () => inkFit(img.parentNode)));
+}
+// a text note: a little box where you tapped; Enter or tapping elsewhere keeps it
+function inkTextAt(wrap, pg, x, y){
+  document.querySelectorAll('.ink-text').forEach(el => el.blur());
+  const cv = pg.querySelector('.sheet-ink'), fs = INK_W.text * cv.offsetWidth;
+  const inp = document.createElement('textarea'); inp.className = 'ink-text'; inp.rows = 1; inp.placeholder = 'Type a note';
+  Object.assign(inp.style, {left: (cv.offsetLeft + x * cv.offsetWidth) + 'px', top: (cv.offsetTop + y * cv.offsetHeight) + 'px', fontSize: Math.max(14, fs) + 'px', color: INK.color});
+  pg.appendChild(inp); setTimeout(() => inp.focus(), 0);
+  let done = false;
+  const commit = () => {
+    if (done) return; done = true; const txt = inp.value.trim().slice(0, 300); inp.remove();
+    if (!txt) return; const rec = inkRecOf(wrap), k = inkKey(pg);
+    inkSet(rec, k, [...inkMarks(rec, k), {t: 'text', c: INK.color, w: INK_W.text, x: +x.toFixed(4), y: +y.toFixed(4), txt}]); inkDraw(pg);
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); inp.blur(); } if (e.key === 'Escape') { inp.value = ''; inp.blur(); } e.stopPropagation(); });
+  inp.addEventListener('blur', commit);
+}
+function inkUndo(){
+  const u = INK.undo.pop(); if (!u) return toast('Nothing to undo');
+  const rec = S.pieces.find(p => p.id === u.pid); if (!rec) return;
+  inkSet(rec, u.k, u.before, false);
+  document.querySelectorAll('#sheetSlot .sheet-pg').forEach(pg => { if (inkKey(pg) === u.k) inkDraw(pg); });
+}
+function inkClearPage(){
+  const box = document.getElementById('sheetSlot'), pages = sheetPages(); if (!box || !pages.length) return;
+  let i = 0; pages.forEach((pg, k) => { if (pg.offsetTop - box.offsetTop <= box.scrollTop + box.clientHeight * 0.4) i = k; });
+  const pg = pages[i], rec = inkRecOf(box), k = inkKey(pg);
+  if (!inkMarks(rec, k).length) return toast('Nothing written on this page');
+  if (!confirm(`Clear everything you wrote on page ${i + 1}? (Undo brings it back.)`)) return;
+  inkSet(rec, k, []); inkDraw(pg);
+}
+// the controls under the music
+function inkBarHTML(){
+  if (!INK.on) return `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="inkOn">✏️ Write</button>`;
+  return `<span class="ink-bar" role="toolbar" aria-label="Writing tools">
+    ${INK_TOOLS.map(([t, ic, lbl]) => `<button class="ink-tool ${INK.tool === t ? 'on' : ''}" data-act="inkTool" data-v="${t}" aria-label="${lbl}" title="${lbl}">${ic}</button>`).join('')}
+    <span class="ink-sep"></span>
+    ${INK.tool === 'pen' || INK.tool === 'text' ? INK_COLORS.map(([c, lbl]) => `<button class="ink-col ${INK.color === c ? 'on' : ''}" style="--c:${c}" data-act="inkColor" data-v="${c}" aria-label="${lbl}" title="${lbl}"></button>`).join('') + '<span class="ink-sep"></span>' : ''}
+    <button class="ink-tool" data-act="inkUndo" aria-label="Undo" title="Undo">↶</button>
+    <button class="ink-tool" data-act="inkClear" aria-label="Clear this page" title="Clear this page">🗑</button>
+    <button class="btn primary" style="padding:6px 12px;font-size:13px" data-act="inkOff">Done</button></span>`;
+}
 function currentSheetPiece(){
-  const T = S.timer; if (!T || T.hideSheet) return null;
+  const T = S.timer;
+  if (!T) return VIEWER && sheetFiles(pieceByName(VIEWER)).length ? VIEWER : null;
+  if (T.hideSheet) return null;
   const b = T.routine && T.routine.blocks[T.routine.idx];
   const name = (b && b.piece && sheetFiles(pieceByName(b.piece)).length) ? b.piece : T.piece;
   return name && sheetFiles(pieceByName(name)).length ? name : null;
@@ -2557,7 +2879,7 @@ async function sheetMount(){
   const width = slot.clientWidth || 600, sig = p.id + ':' + sheetFiles(p).map(f => f.id).join(',');
   if (SHEET.key === sig && SHEET.el && Math.abs(width - SHEET.width) < width * 0.2) {
     SHEET.el.classList.toggle('fit-page', S.settings.sheetFit === 'page');
-    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); return;
+    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); inkApply(); inkRedrawAll(SHEET.el); return;
   }
   SHEET.key = sig; SHEET.width = width; SHEET.scroll = 0;
   slot.innerHTML = '<div class="small muted" style="padding:24px;text-align:center">Loading sheet music…</div>';
@@ -2566,10 +2888,10 @@ async function sheetMount(){
     if (SHEET.key !== sig) return;
     SHEET.el = el;
     const now = document.getElementById('sheetSlot'); if (now && now !== el) now.replaceWith(el);
-    sheetPageLabel();
+    sheetPageLabel(); inkApply(); inkRedrawAll(el);
   } catch(e) { SHEET.key = null; const now = document.getElementById('sheetSlot'); if (now) now.innerHTML = `<div class="nudge small" style="margin:12px">${esc(e.message)}</div>`; }
 }
-const sheetPages = () => [...(document.querySelectorAll('#sheetSlot .sheet-page') || [])];
+const sheetPages = () => [...(document.querySelectorAll('#sheetSlot .sheet-pg') || [])];
 function sheetPageLabel(){
   const el = document.getElementById('sheetPage'), box = document.getElementById('sheetSlot'); if (!el || !box) return;
   const pages = sheetPages(); if (!pages.length) { el.textContent = ''; return; }
@@ -3153,7 +3475,8 @@ function logSheet(sess){
       <div><div class="lbl">Focus</div><div class="chips" id="f-focus">${focusOpts.map(f=>`<button class="chip ${(sess.focus||[]).includes(f)?'on':''}" data-act="chip" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div></div>
       <div><div class="lbl">Pieces</div>
         ${chipPieces.length ? `<div class="chips" id="f-pchips" style="margin-bottom:8px">${chipPieces.map(p => `<button class="chip ${sel.has(p.key)?'on':''}" data-act="chip" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
-        <input id="f-pieces" list="piece-list" value="${esc(otherText)}" placeholder="${chipPieces.length ? 'Other pieces or exercises' : 'e.g. Für Elise, Hanon 1'} (comma-separated)" aria-label="Other pieces"></div>
+        <input id="f-pieces" list="piece-list" value="${esc(otherText)}" placeholder="${chipPieces.length ? 'Other pieces or exercises' : 'e.g. Für Elise, Hanon 1'} (comma-separated)" aria-label="Other pieces">
+        <div id="f-split"></div></div>
       <datalist id="piece-list">${pieces.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
       <div><div class="lbl">How did it feel?</div><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button class="${i<=(sess.rating||0)?'on':''}" data-act="star" data-v="${i}" aria-label="${i} stars">★</button>`).join('')}</div></div>
       <label class="f">Tempo reached (BPM) <input id="f-bpm" type="number" inputmode="numeric" min="20" max="300" value="${sess.bpm||''}" placeholder="Optional, e.g. 92"></label>
@@ -3162,6 +3485,52 @@ function logSheet(sess){
       ${isNew?'':`<button class="btn danger ghost" data-act="delSession">${icon('trash')} Delete session</button>`}
     </div>`);
   draft = sess; // set after openSheet, which clears any previous draft
+  // minutes per piece: start from what was saved, else split evenly (or by what was recognised)
+  SPLIT.v = new Map(); SPLIT.manual = false;
+  const pm = sess.pieceMin, ps = sess.pieces || [];
+  if (Array.isArray(pm) && pm.length === ps.length) { ps.forEach((n, i) => SPLIT.v.set(pkey(n), Math.round(pm[i]))); SPLIT.manual = true; }
+  splitRender();
+  document.getElementById('f-pieces').addEventListener('input', () => splitRender());
+  document.getElementById('f-min').addEventListener('input', () => splitRender());
+}
+// ---- minutes per piece in the log form ----
+const SPLIT = {v: new Map(), manual: false};
+function formPieces(){ // the names currently picked, in order, no duplicates
+  const out = new Map();
+  [...document.querySelectorAll('#f-pchips .chip.on')].map(b => b.dataset.v)
+    .concat((document.getElementById('f-pieces')?.value || '').split(',').map(x => x.trim()).filter(Boolean))
+    .forEach(n => { const k = pkey(n); if (k && !out.has(k)) out.set(k, n); });
+  return [...out.entries()];
+}
+// whole minutes that add up to total, in proportion to the weights
+function splitEven(total, w){
+  const sum = w.reduce((a, b) => a + b, 0) || 1, raw = w.map(x => total * x / sum), out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+function splitRender(){
+  const box = document.getElementById('f-split'); if (!box) return;
+  const ps = formPieces(), total = Math.max(0, Math.round(+document.getElementById('f-min').value) || 0);
+  if (ps.length < 2) { box.innerHTML = ''; return; }
+  if (!SPLIT.manual) { // even split, or weighted by how long each was recognised (scales count as general practice)
+    const g = draft && draft.ins && draft.ins.guess, gm = new Map((g ? g.pieces : []).map(p => [pkey(p.name), p.min]));
+    const known = [...gm.values()], avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+    const w = ps.map(([k]) => gm.has(k) ? Math.max(0.05, gm.get(k)) : avg);
+    const scales = g && g.scales >= 0.5 && known.length ? g.scales : 0;
+    const mins = splitEven(total, [...w, scales]);
+    SPLIT.v = new Map(ps.map(([k], i) => [k, mins[i]]));
+  } else { // keep your numbers; a newly added piece gets whatever is left
+    const used = ps.reduce((a, [k]) => a + (SPLIT.v.has(k) ? SPLIT.v.get(k) : 0), 0);
+    ps.forEach(([k]) => { if (!SPLIT.v.has(k)) SPLIT.v.set(k, Math.max(0, total - used)); });
+  }
+  const sum = ps.reduce((a, [k]) => a + (SPLIT.v.get(k) || 0), 0), rest = total - sum;
+  box.innerHTML = `<div class="split"><div class="lbl" style="margin:0 0 4px">Time per piece <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· roughly is fine</span></div>
+    ${ps.map(([k, n]) => `<div class="split-row"><span>${esc(n)}</span><button class="btn icon ghost" data-act="splitAdj" data-k="${esc(k)}" data-d="-5" aria-label="5 minutes less on ${esc(n)}">−</button><input type="number" inputmode="numeric" min="0" max="600" value="${SPLIT.v.get(k) || 0}" data-split="${esc(k)}" aria-label="Minutes on ${esc(n)}"><span class="tiny muted">min</span><button class="btn icon ghost" data-act="splitAdj" data-k="${esc(k)}" data-d="5" aria-label="5 minutes more on ${esc(n)}">+</button></div>`).join('')}
+    <div class="tiny ${rest < 0 ? 'warn' : 'muted'}" style="margin-top:4px">${rest > 0 ? `${rest} min left over: counts as general practice (scales, warm-up…).` : rest < 0 ? `That’s ${-rest} min more than the session. Lower a piece or raise the total.` : 'All the session’s minutes are split between these pieces.'}${SPLIT.manual ? ' <a href="#" data-act="splitReset">Split evenly</a>' : ''}</div></div>`;
+  box.querySelectorAll('[data-split]').forEach(inp => inp.addEventListener('change', () => {
+    SPLIT.v.set(inp.dataset.split, Math.max(0, Math.min(600, Math.round(+inp.value) || 0))); SPLIT.manual = true; splitRender();
+  }));
 }
 
 function daySheet(k){
@@ -3428,6 +3797,7 @@ const ACT = {
     const before = compute();
     const r = pieceRec(name), t = Math.round(+document.getElementById('np-target').value);
     if (t >= 20 && t <= 300) r.target = t;
+    const by = document.getElementById('np-by').value.trim(); if (by) r.by = by.slice(0, 80);
     r.updated = Date.now();
     save(); closeSheet(); tab = 'pieces'; render(true); celebrate(before);
   },
@@ -3440,16 +3810,39 @@ const ACT = {
     celebrate(before);
   },
   pRename: el => {
-    const p = findPiece(el.dataset.k), name = document.getElementById('p-rename').value.trim();
-    if (!p || !name || name === p.name) return;
+    const p = findPiece(el.dataset.k), name = document.getElementById('p-rename').value.trim(), by = (document.getElementById('p-by')?.value || '').trim().slice(0, 80);
+    if (!p || !name) return;
+    if (name === p.name) { // only the composer changed
+      if (by === ((p.rec && p.rec.by) || '')) return;
+      const r = pieceRec(p.name); if (by) r.by = by; else delete r.by; r.updated = Date.now();
+      save(); render(); pieceSheet(p.key); return toast('Saved');
+    }
     if (pkey(name) !== p.key && findPiece(pkey(name))) return toast('Another piece already has that name');
-    const r = pieceRec(p.name); r.name = name; r.updated = Date.now();
+    const r = pieceRec(p.name); r.name = name; if (by) r.by = by; else delete r.by; r.updated = Date.now();
     const now = Date.now();
     for (const s of S.sessions) if ((s.pieces||[]).some(n => pkey(n) === p.key)) { s.pieces = s.pieces.map(n => pkey(n) === p.key ? name : n); s.updated = now; }
-    save(); render(); pieceSheet(pkey(name)); toast('Renamed');
+    save(); render(); pieceSheet(pkey(name)); toast('Saved');
   },
   pPractise: el => { const p = findPiece(el.dataset.k); if (!p) return; if (S.timer) return toast('Finish your current session first'); closeSheet(); ACT.timerStart(); S.timer.piece = p.name; saveLocal(); render(); },
-  pSheetAdd: el => { const inp = document.getElementById('sheetFile'); inp.dataset.k = el.dataset.k; inp.value = ''; inp.click(); },
+  pView: el => {
+    const p = findPiece(el.dataset.k); if (!p) return; closeSheet();
+    if (S.timer) { S.timer.piece = p.name; S.timer.hideSheet = false; pmHidden = false; saveLocal(); render(); return; }
+    VIEWER = p.name; render();
+  },
+  viewClose: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); VIEWER = null; INK.on = false; render(); },
+  viewPractise: () => { const name = VIEWER; VIEWER = null; INK.on = false; ACT.timerStart(); if (S.timer) { S.timer.piece = name; saveLocal(); } render(); },
+  pSheetAdd: el => {
+    const inp = document.getElementById('sheetFile'), how = el.dataset.v || 'photos';
+    inp.dataset.k = el.dataset.k; inp.dataset.how = how; inp.value = '';
+    inp.accept = how === 'pdf' ? 'application/pdf' : 'image/*'; inp.multiple = how !== 'camera';
+    if (how === 'camera') inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
+    inp.click();
+  },
+  pSheetMove: el => {
+    const p = findPiece(el.dataset.k), r = p && p.rec; if (!r || !r.sheet) return;
+    const a = r.sheet.files, i = a.findIndex(f => f.id === el.dataset.v), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= a.length) return;
+    [a[i], a[j]] = [a[j], a[i]]; r.updated = Date.now(); SHEET.key = null; save(); pieceSheet(el.dataset.k);
+  },
   pSheetDel: async el => { const p = findPiece(el.dataset.k); if (!p || !confirm('Remove this file?')) return; await removeSheet(p.name, el.dataset.v); pieceSheet(el.dataset.k); },
   pmSheet: el => { S.timer.piece = el.dataset.v; S.timer.hideSheet = false; saveLocal(); render(); },
   sheetHide: () => { S.timer.hideSheet = true; saveLocal(); render(); },
@@ -3459,6 +3852,12 @@ const ACT = {
     S.settings.sheetFit = S.settings.sheetFit === 'page' ? 'width' : 'page'; S.settingsUpdated = Date.now(); save(); render();
     const b2 = document.getElementById('sheetSlot'), p2 = sheetPages(); if (b2 && p2[at]) { b2.scrollTop = p2[at].offsetTop - b2.offsetTop; SHEET.scroll = b2.scrollTop; sheetPageLabel(); }
   },
+  inkOn: () => { INK.on = true; render(); if (!INK.seenTip) { INK.seenTip = true; toast(INK.stylus ? 'Write with your pen; scroll with a finger' : 'Write with one finger; scroll with two'); } },
+  inkOff: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); INK.on = false; render(); },
+  inkTool: el => { document.querySelectorAll('.ink-text').forEach(x => x.blur()); INK.tool = el.dataset.v; render(); },
+  inkColor: el => { INK.color = el.dataset.v; render(); },
+  inkUndo: () => inkUndo(),
+  inkClear: () => inkClearPage(),
   sheetPrev: () => sheetTurn(-1),
   sheetNext: () => sheetTurn(1),
   pForget: el => { const r = S.pieces.find(p => pkey(p.name) === el.dataset.k); if (r && confirm(`Forget what Keystreak learned about ${r.name}?`)) { delete r.fp; r.updated = Date.now(); save(); pieceSheet(el.dataset.k); } },
@@ -3484,8 +3883,10 @@ const ACT = {
   },
   edit: el => { const s = S.sessions.find(x=>x.id===el.dataset.id); if (s) logSheet(JSON.parse(JSON.stringify(s))); },
   close: () => closeSheet(),
-  minAdj: el => { const i = document.getElementById('f-min'); i.value = Math.max(1, Math.min(600, (+i.value||0) + +el.dataset.d)); },
-  chip: el => el.classList.toggle('on'),
+  minAdj: el => { const i = document.getElementById('f-min'); i.value = Math.max(1, Math.min(600, (+i.value||0) + +el.dataset.d)); splitRender(); },
+  chip: el => { el.classList.toggle('on'); if (el.closest('#f-pchips')) splitRender(); },
+  splitAdj: el => { const k = el.dataset.k; SPLIT.v.set(k, Math.max(0, Math.min(600, (SPLIT.v.get(k) || 0) + +el.dataset.d))); SPLIT.manual = true; splitRender(); },
+  splitReset: () => { SPLIT.manual = false; splitRender(); },
   star: el => { const v = +el.dataset.v; draft.rating = draft.rating === v ? 0 : v; document.querySelectorAll('#f-stars button').forEach((b,i)=>b.classList.toggle('on', i < draft.rating)); },
   saveSession: () => {
     const mins = Math.round(+document.getElementById('f-min').value);
@@ -3503,6 +3904,11 @@ const ACT = {
         return [...out.values()];
       })(),
       note: document.getElementById('f-note').value.trim()};
+    if (s.pieces.length >= 2) {
+      const pm = s.pieces.map(n => SPLIT.v.get(pkey(n)) || 0), sum = pm.reduce((a, b) => a + b, 0);
+      if (sum > s.minutes) return toast(`The pieces add up to ${sum} min but the session is ${s.minutes}. Adjust one of them.`);
+      s.pieceMin = pm;
+    } else delete s.pieceMin;
     const bv = Math.round(+document.getElementById('f-bpm').value);
     s.bpm = bv >= 20 && bv <= 300 ? bv : null;
     if (s.start && key(new Date(s.start)) !== date) s.start = null;
@@ -3616,7 +4022,10 @@ document.addEventListener('keydown', e => {
 });
 document.getElementById('sheetFile').addEventListener('change', async e => {
   const inp = e.target, files = [...inp.files], p = findPiece(inp.dataset.k); if (!files.length || !p) return;
-  const n = await addSheets(p.name, files); if (n) toast(`Added ${n} file${n > 1 ? 's' : ''}`); pieceSheet(pkey(p.name));
+  const n = await addSheets(p.name, files); pieceSheet(pkey(p.name));
+  if (!n) return;
+  if (inp.dataset.how === 'camera') { const k = pkey(p.name), total = sheetFiles(pieceByName(p.name)).length; toast(`Page ${total} added. Tap here to photograph the next page`, () => ACT.pSheetAdd({dataset: {k, v: 'camera'}})); }
+  else toast(`Added ${n} ${inp.dataset.how === 'pdf' ? 'file' : 'photo'}${n > 1 ? 's' : ''}`);
 });
 let sheetResize; window.addEventListener('resize', () => { clearTimeout(sheetResize); sheetResize = setTimeout(() => { if (document.getElementById('sheetSlot')) { const w = document.getElementById('sheetSlot').clientWidth; if (Math.abs(w - SHEET.width) > w * 0.2) { SHEET.key = null; render(); } } }, 400); });
 ['gesturestart','gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false}));
@@ -3703,11 +4112,12 @@ function render(scrollTop){
     ${syncOn() ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
   </div>`;
   document.getElementById('view').innerHTML = VIEWS[tab]();
-  const pm = S.timer && !pmHidden;
-  swapView(document.getElementById('pmRoot'), S.timer ? (pm ? practiceHTML() : pillHTML()) : '');
-  if (pm) sheetMount();
+  if (S.timer) VIEWER = null;
+  const pm = S.timer && !pmHidden, viewing = !S.timer && !!VIEWER;
+  swapView(document.getElementById('pmRoot'), S.timer ? (pm ? practiceHTML() : pillHTML()) : viewing ? viewerHTML() : '');
+  if (pm || viewing) sheetMount();
   swapView(document.getElementById('trRoot'), TR.open ? trainerHTML() : '');
-  document.body.classList.toggle('pm-open', !!pm || TR.open);
+  document.body.classList.toggle('pm-open', !!pm || viewing || TR.open);
   if (S.timer) routineTick();
   const hs = document.getElementById('heatScroll');
   if (hs && heatYear === today().getFullYear()) hs.scrollLeft = hs.scrollWidth;
