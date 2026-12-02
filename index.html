@@ -406,11 +406,11 @@ let S = load();
 function saveLocal(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
 function save(){ saveLocal(); scheduleSync(); }
 
-/* ============ sync (private GitHub Gist) ============ */
+/* ============ sync (private GitHub repository) ============ */
 const SYNC_LS = 'keystreak.sync', GIST_FILE = 'keystreak-data.json';
-let SY = (() => { try { return JSON.parse(localStorage.getItem(SYNC_LS)) || {}; } catch(e) { return {}; } })(); // {token, gistId, login, last}
+let SY = (() => { try { return JSON.parse(localStorage.getItem(SYNC_LS)) || {}; } catch(e) { return {}; } })(); // {token, owner, repo, login, last} (older devices: {token, gistId})
 const saveSY = () => { try { localStorage.setItem(SYNC_LS, JSON.stringify(SY)); } catch(e){} };
-let syncState = SY.token ? 'idle' : 'off', syncMsg = '', syncing = null, syncAgain = false, syncTimer = null;
+let syncState = (SY.token && (SY.repo || SY.gistId)) ? 'idle' : 'off', syncMsg = '', syncing = null, syncAgain = false, syncTimer = null;
 
 const sortSessions = list => list.sort((a,b) => a.date.localeCompare(b.date) || (a.start||0)-(b.start||0) || (a.updated||0)-(b.updated||0));
 function mergeData(a, b){
@@ -450,40 +450,70 @@ function mergeData(a, b){
   const drills = [...dm.values()].sort((x,y) => (x.ts||0) - (y.ts||0) || (x.id < y.id ? -1 : 1)).slice(-1000);
   return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, routines, drills, push: Object.fromEntries(Object.entries(push).sort())};
 }
-const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push, routines:S.routines, drills:S.drills});
+const real = list => list.filter(x => !x.demo);
+const payload = () => ({app:'keystreak', v:3, sessions:real(S.sessions), deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:real(S.pieces), push:S.push, routines:real(S.routines), drills:S.drills});
 const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}, p.routines||[], p.drills||[]]);
 
-async function gh(path, opt = {}){
-  const r = await fetch('https://api.github.com' + path, {...opt, cache:'no-store', headers:{
-    'Accept':'application/vnd.github+json', 'Authorization':'Bearer ' + SY.token, ...(opt.body ? {'Content-Type':'application/json'} : {})}});
-  if (r.status === 401) throw Object.assign(new Error('GitHub rejected the token (expired or revoked?)'), {auth:true});
-  if (r.status === 404) throw Object.assign(new Error('Sync file not found on GitHub'), {missing:true});
-  if (!r.ok) throw new Error(`GitHub error ${r.status}`);
-  return r.json();
+// Main sync target: data.json in a PRIVATE repo (default <you>/keystreak-data), written with a
+// fine-grained token that can only touch that repo. A device still on the older gist sync keeps
+// working until it is moved over (its data is carried across when it connects to the repo).
+const DATA_FILE = 'data.json', API = 'https://api.github.com';
+const syncOn = () => !!(SY.token && (SY.repo || SY.gistId));
+const b64enc = s => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+async function gh(path, opt = {}, token = SY.token){
+  const r = await fetch(API + path, {...opt, cache:'no-store', headers:{
+    'Accept':'application/vnd.github+json', 'Authorization':'Bearer ' + token, 'X-GitHub-Api-Version':'2022-11-28', ...(opt.body ? {'Content-Type':'application/json'} : {})}});
+  if (r.ok) return r.status === 204 ? null : r.json();
+  const err = (msg, extra) => Object.assign(new Error(msg), {status: r.status}, extra);
+  if (r.status === 401) throw err('GitHub rejected the token (expired or revoked?)', {auth:true});
+  if (r.status === 403) throw err('The token isn’t allowed to do that. It needs “Contents: Read and write” on your data repo.', {forbidden:true});
+  if (r.status === 404) throw err('Not found on GitHub', {missing:true});
+  if (r.status === 409 || r.status === 422) throw err('Another device saved at the same moment', {conflict:true});
+  throw err(`GitHub error ${r.status}`);
 }
-async function readGist(){
-  const g = await gh('/gists/' + SY.gistId);
+// ---- private repo store ----
+async function repoRead(){
+  let j;
+  try { j = await gh(`/repos/${SY.owner}/${SY.repo}/contents/${DATA_FILE}`); }
+  catch (e) { if (e.missing) return {data:null, sha:null}; throw e; }
+  const text = j.encoding === 'base64' && j.content ? b64dec(j.content)
+    : b64dec((await gh(`/repos/${SY.owner}/${SY.repo}/git/blobs/${j.sha}`)).content); // files over 1 MB
+  return {data: JSON.parse(text), sha: j.sha};
+}
+async function repoWrite(obj, sha){
+  const body = {message: `Sync from ${deviceName()}`, content: b64enc(JSON.stringify(obj))};
+  if (sha) body.sha = sha; // GitHub refuses the write if someone else saved since we read: we merge and retry
+  return (await gh(`/repos/${SY.owner}/${SY.repo}/contents/${DATA_FILE}`, {method:'PUT', body: JSON.stringify(body)})).content.sha;
+}
+// ---- legacy gist store (only until a device moves to the repo) ----
+async function gistRead(cfg = SY){
+  const g = await gh('/gists/' + cfg.gistId, {}, cfg.token);
   const f = g.files && g.files[GIST_FILE];
   if (!f) return null;
   const text = f.truncated ? await (await fetch(f.raw_url, {cache:'no-store'})).text() : f.content;
   return JSON.parse(text);
 }
-function scheduleSync(){ if (!SY.gistId) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1200); }
+const gistWrite = obj => gh('/gists/' + SY.gistId, {method:'PATCH', body: JSON.stringify({files:{[GIST_FILE]:{content: JSON.stringify(obj)}}})});
+
+function scheduleSync(){ if (!syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1200); }
 function syncNow(){
-  if (!SY.token || !SY.gistId) return Promise.resolve();
+  if (!syncOn()) return Promise.resolve();
   if (syncing) { syncAgain = true; return syncing; }
   syncing = (async () => {
     setSync('syncing');
     try {
-      const remote = await readGist();
       const localBefore = syncable(payload());
-      if (remote) { Object.assign(S, mergeData(S, remote)); saveLocal(); }
-      const merged = syncable(payload());
-      if (!remote || merged !== syncable(remote)) {
-        await gh('/gists/' + SY.gistId, {method:'PATCH', body: JSON.stringify({files:{[GIST_FILE]:{content: JSON.stringify(payload())}}})});
+      for (let attempt = 0; ; attempt++) {
+        const {data: remote, sha} = SY.repo ? await repoRead() : {data: await gistRead(), sha: null};
+        if (remote) { Object.assign(S, mergeData(S, remote)); saveLocal(); }
+        if (remote && syncable(payload()) === syncable(remote)) break; // nothing new to upload
+        try { if (SY.repo) await repoWrite(payload(), sha); else await gistWrite(payload()); break; }
+        catch (e) { if (!e.conflict || attempt >= 3) throw e; } // re-read, merge again, retry
       }
       SY.last = Date.now(); saveSY(); setSync('ok');
-      if (merged !== localBefore) { applyTheme(); render(); }
+      if (syncable(payload()) !== localBefore) { applyTheme(); render(); }
     } catch(e) {
       setSync(navigator.onLine === false ? 'offline' : 'error', e.message);
     } finally {
@@ -493,29 +523,41 @@ function syncNow(){
   })();
   return syncing;
 }
-async function connectSync(token){
+function dropDemo(){ // demo data never goes to sync
+  const n = S.sessions.filter(s => s.demo).length;
+  if (!n && !S.pieces.some(p => p.demo) && !S.routines.some(r => r.demo)) return 0;
+  S.sessions = S.sessions.filter(s => !s.demo); S.pieces = S.pieces.filter(p => !p.demo); S.routines = S.routines.filter(r => !r.demo);
+  saveLocal(); return n || 1;
+}
+async function connectRepo(token, repoName){
+  const prev = {...SY};
   SY = {token: token.trim()};
   setSync('syncing');
   try {
     const user = await gh('/user');
-    let gist = null;
-    for (let page = 1; page <= 10 && !gist; page++) {
-      const list = await gh(`/gists?per_page=100&page=${page}`);
-      gist = list.find(g => g.files && g.files[GIST_FILE]);
-      if (list.length < 100) break;
+    const name = (repoName || 'keystreak-data').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
+    const [owner, repo] = name.includes('/') ? name.split('/') : [user.login, name];
+    let info;
+    try { info = await gh(`/repos/${owner}/${repo}`); }
+    catch (e) { throw e.missing ? new Error(`Can’t see ${owner}/${repo}. Check the name, and that the token was given access to that repository.`) : e; }
+    if (!info.private) throw new Error(`${owner}/${repo} is public. Make it private first (repo Settings → Change visibility).`);
+    Object.assign(SY, {owner, repo, login: user.login});
+    if (dropDemo()) toast('Demo data stays out of sync: removed from this device');
+    if (prev.gistId && prev.token) { // moving from gist sync: bring that data along
+      try { const old = await gistRead(prev); if (old) { Object.assign(S, mergeData(S, old)); saveLocal(); } } catch(e){}
+    } else {
+      const {data: remote} = await repoRead();
+      if (remote && S.sessions.length &&
+          !confirm(`Found your synced Keystreak data in ${owner}/${repo}.\n\nOK: merge the ${S.sessions.length} sessions on this device into it.\nCancel: drop this device's sessions and use the synced data only.`)) {
+        S = {...fresh(), timer: S.timer}; saveLocal();
+      }
     }
-    if (gist && S.sessions.length &&
-        !confirm(`Found your synced Keystreak data on GitHub.\n\nOK: merge the ${S.sessions.length} sessions on this device into it.\nCancel: drop this device's sessions and use the synced data only.`)) {
-      S = {...fresh(), timer: S.timer}; saveLocal();
-    }
-    if (!gist) gist = await gh('/gists', {method:'POST', body: JSON.stringify({
-      description:'Keystreak piano practice data (synced by the app — do not edit by hand)', public:false,
-      files:{[GIST_FILE]:{content: JSON.stringify(payload())}}})});
-    SY.gistId = gist.id; SY.login = user.login; saveSY();
+    saveSY();
     await syncNow();
-    toast(`Sync is on · ${user.login}`);
+    if (syncState === 'error') throw new Error(syncMsg);
+    toast(`Sync is on · ${owner}/${repo} (private)`);
   } catch(e) {
-    SY = {}; saveSY(); setSync('off');
+    SY = prev; saveSY(); setSync(syncOn() ? 'idle' : 'off');
     toast(e.auth ? 'GitHub rejected that token' : 'Couldn’t connect: ' + e.message);
   }
   render();
@@ -556,6 +598,35 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
 const niceDate = k => parse(k).toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
 
+function syncSetupHTML(moving){
+  return `<ol class="steps">
+      <li>${moving ? 'Your' : 'A'} <b>private</b> repository for the data, e.g. <b>keystreak-data</b>. <a href="https://github.com/new?name=keystreak-data&visibility=private&description=Private+practice+data+for+Keystreak" target="_blank" rel="noopener">Create one</a> if you don’t have it yet.</li>
+      <li><a href="https://github.com/settings/personal-access-tokens/new?name=Keystreak+sync&description=Keystreak+reads+and+writes+its+private+data+repo&expires_in=366&contents=write" target="_blank" rel="noopener">Create a fine-grained token</a>: under <i>Repository access</i> choose <b>Only select repositories → keystreak-data</b>, and under <i>Permissions</i> set <b>Contents: Read and write</b>. Nothing else.</li>
+      <li>Paste it below and tap ${moving ? 'Move' : 'Connect'}. Use the same token on each device.</li>
+    </ol>
+    <div class="stack" style="gap:8px">
+      <input id="syncRepo" value="keystreak-data" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Private data repository">
+      <div class="row" style="gap:8px">
+        <input id="syncToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" style="flex:1;min-width:0" aria-label="Fine-grained token">
+        <button class="btn primary" data-act="syncConnect" ${syncState === 'syncing' ? 'disabled' : ''}>${moving ? 'Move' : 'Connect'}</button>
+      </div>
+    </div>
+    <div class="tiny muted" style="margin-top:8px">The token stays in this browser and is only sent to api.github.com. It can only reach that one repository.</div>`;
+}
+function syncCardHTML(){
+  if (SY.repo) return `
+    <div class="small" style="margin-bottom:6px"><span id="syncStatus" data-state="${syncState}">${esc(syncText())}</span></div>
+    <div class="small muted" style="margin-bottom:12px">🔒 Saved in your private repository <a href="https://github.com/${esc(SY.owner)}/${esc(SY.repo)}" target="_blank" rel="noopener">${esc(SY.owner)}/${esc(SY.repo)}</a>. Only you can see it.</div>
+    <div class="row wrap"><button class="btn" data-act="syncNow">${icon('cloud')} Sync now</button><button class="btn ghost" data-act="syncOff">Turn off on this device</button></div>`;
+  if (SY.gistId) return `
+    <div class="small" style="margin-bottom:6px"><span id="syncStatus" data-state="${syncState}">${esc(syncText())}</span> · older gist sync</div>
+    <div class="nudge small" style="margin-bottom:10px">🔒 <b>Move to a private repository.</b> Your data is in a “secret” gist, which anyone with its link could open. A private repository is visible only to you, and the new token can only reach that one repository. Your data comes along.</div>
+    ${syncSetupHTML(true)}
+    <div class="row wrap" style="margin-top:10px"><button class="btn ghost" data-act="syncOff">Turn off sync on this device</button></div>`;
+  return `<div class="small muted" style="margin-bottom:10px">Keep your phone and tablet on the same streak. Keystreak saves your data in a <b>private</b> GitHub repository on your own account. No other server is involved.</div>
+    ${syncSetupHTML(false)}`;
+}
+
 /* ============ reminders (web push) ============ */
 // The GitHub Actions job in reminders/ reads S.push + settings from the synced gist and sends the pushes.
 const VAPID_PUBLIC = 'BIG6ixDea3hP4Hv_dhJlXYkgv9X2lF0eQaauV_6vH-faDKAgQcXM6-m9HcC8AU7dHyLnKSlEPn7th0ydKRldzHs';
@@ -578,7 +649,7 @@ function b64urlBytes(s){
   return Uint8Array.from(b, c => c.charCodeAt(0));
 }
 async function pushOn(){
-  if (!SY.gistId) return toast('Turn on sync first');
+  if (!syncOn()) return toast('Turn on sync first');
   try {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { toast('Notifications weren’t allowed'); return render(); }
@@ -609,7 +680,7 @@ function remindersCard(){
   const s = S.settings, on = pushOnHere();
   const devices = Object.values(S.push).map(p => p.device || 'Device');
   let body;
-  if (!SY.gistId) body = `<div class="small muted">Reminders use your sync connection, so turn on sync above first.</div>`;
+  if (!syncOn()) body = `<div class="small muted">Reminders use your sync connection, so turn on sync above first.</div>`;
   else if (!pushSupported()) body = `<div class="small muted">${isIOS && !isStandalone()
     ? 'On iPhone and iPad, reminders only work in the installed app. Add Keystreak to your Home Screen (Share → <i>Add to Home Screen</i>), open it from there, and come back here.'
     : 'This browser can’t receive notifications.'}</div>`;
@@ -1895,7 +1966,7 @@ VIEWS.cal = () => {
 
 VIEWS.stats = () => {
   const c = compute(), t = today();
-  if (!S.sessions.length) return `<div class="stack"><h1>Stats</h1><div class="card empty-state">Log a few sessions and your charts will appear here.${SY.gistId ? '' : '<br><br><button class="btn" data-act="demo">Load demo data to preview</button>'}</div></div>`;
+  if (!S.sessions.length) return `<div class="stack"><h1>Stats</h1><div class="card empty-state">Log a few sessions and your charts will appear here.${syncOn() ? '' : '<br><br><button class="btn" data-act="demo">Load demo data to preview</button>'}</div></div>`;
   const ag = aggregate(S.sessions);
   const days30 = Array.from({length:30}, (_,i) => addDays(t, i-29));
   const v30 = days30.map(d => c.day[key(d)]||0);
@@ -2075,33 +2146,17 @@ VIEWS.settings = () => {
       </div>
       <div class="card span2">
         <h3>Sync between devices</h3>
-        ${SY.gistId ? `
-          <div class="small" style="margin-bottom:6px"><span id="syncStatus" data-state="${syncState}">${esc(syncText())}</span></div>
-          <div class="small muted" style="margin-bottom:12px">Connected as <b>${esc(SY.login||'')}</b>. Your data lives in a private gist on your GitHub account · <a href="https://gist.github.com/${esc(SY.gistId)}" target="_blank" rel="noopener">view it</a></div>
-          <div class="row wrap">
-            <button class="btn" data-act="syncNow">${icon('cloud')} Sync now</button>
-            <button class="btn ghost" data-act="syncOff">Turn off on this device</button>
-          </div>` : `
-          <div class="small muted" style="margin-bottom:10px">Keep your phone and tablet on the same streak. Keystreak saves your data in a private gist on your own GitHub account. No other server is involved.</div>
-          <ol class="steps">
-            <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Keystreak%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only <b>gist</b> ticked. Pick a long expiration, or remember to renew it.</li>
-            <li>Paste it below and tap Connect. Do the same on each device; the same token works everywhere.</li>
-          </ol>
-          <div class="row" style="gap:8px">
-            <input id="syncToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…" style="flex:1;min-width:0">
-            <button class="btn primary" data-act="syncConnect" ${syncState==='syncing'?'disabled':''}>Connect</button>
-          </div>
-          <div class="tiny muted" style="margin-top:8px">The token stays in this browser and is only sent to api.github.com.</div>`}
+        ${syncCardHTML()}
       </div>
       ${remindersCard()}
       ${midiCard()}
       <div class="card span2">
         <h3>Data</h3>
-        <div class="small muted" style="margin-bottom:12px">${SY.gistId ? 'Saved on this device and synced to GitHub.' : 'Stored on this device only, unless you turn on sync above.'} Export a backup now and then.</div>
+        <div class="small muted" style="margin-bottom:12px">${syncOn() ? 'Saved on this device and synced to GitHub.' : 'Stored on this device only, unless you turn on sync above.'} Export a backup now and then.</div>
         <div class="row wrap">
           <button class="btn" data-act="export">Export backup</button>
           <button class="btn" data-act="import">Import backup</button>
-          ${SY.gistId ? '' : '<button class="btn" data-act="demo">Load demo data</button>'}
+          ${syncOn() ? '' : '<button class="btn" data-act="demo">Load demo data</button>'}
           <button class="btn danger" data-act="reset">Erase everything</button>
         </div>
         <div class="tiny muted" style="margin-top:14px">To install: on iPhone/iPad tap Share → <i>Add to Home Screen</i>; on Android tap ⋮ → <i>Install app</i>.</div>
@@ -2511,10 +2566,10 @@ const ACT = {
   },
   syncConnect: () => {
     const v = document.getElementById('syncToken').value.trim();
-    if (!v) return toast('Paste your GitHub token first');
-    connectSync(v);
+    if (!v) return toast('Paste your fine-grained token first');
+    connectRepo(v, document.getElementById('syncRepo')?.value);
   },
-  syncNow: () => { if (SY.gistId) syncNow(); else { tab = 'settings'; render(true); } },
+  syncNow: () => { if (syncOn()) syncNow(); else { tab = 'settings'; render(true); } },
   syncOff: () => {
     if (!confirm('Turn off sync on this device? Your data stays here and on your other devices.')) return;
     SY = {}; saveSY(); setSync('off'); render(); toast('Sync turned off on this device');
@@ -2528,12 +2583,12 @@ const ACT = {
   demo: () => {
     if (S.sessions.length && !confirm('Replace your current data with demo data? Export a backup first if you want to keep it.')) return;
     S = {...fresh(), settings: S.settings, sessions: demoData(), pieces: demoPieces()};
-    S.routines = ['Quick 15','Balanced 30'].map((n,i) => ({id:uid(), name:n === 'Quick 15' ? 'Quick warm-up' : 'Evening practice', blocks:routineTemplates()[n], created:Date.now()+i, updated:Date.now()}));
+    S.routines = ['Quick 15','Balanced 30'].map((n,i) => ({id:uid(), demo:true, name:n === 'Quick 15' ? 'Quick warm-up' : 'Evening practice', blocks:routineTemplates()[n], created:Date.now()+i, updated:Date.now()}));
     S.unlocked = Object.fromEntries(compute().unlocked.map(id=>[id, key(today())]));
     save(); render(); toast('Demo data loaded');
   },
   reset: () => {
-    const synced = !!SY.gistId;
+    const synced = !!syncOn();
     if (!confirm(synced ? 'Erase all sessions and settings on ALL your synced devices? This can’t be undone.' : 'Erase all sessions and settings on this device? This can’t be undone.')) return;
     const now = Date.now(), deleted = {...S.deleted};
     S.sessions.forEach(s => deleted[s.id] = now);
@@ -2567,7 +2622,7 @@ document.getElementById('importFile').addEventListener('change', async e => {
   try {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.sessions)) throw new Error('bad file');
-    if (SY.gistId) {
+    if (syncOn()) {
       if (!confirm(`Merge ${d.sessions.length} sessions from this backup into your synced data?`)) return;
       Object.assign(S, mergeData(S, d));
     } else {
@@ -2607,7 +2662,7 @@ setInterval(() => setSync(syncState, syncMsg), 30*1000); // keep "synced x min a
 const DEMO_TEMPO = {'Bach – Prelude in C':[60,92], 'Hanon No. 1':[72,120], 'Chopin – Nocturne Op. 9 No. 2':[40,58], 'Beethoven – Für Elise':[80,128], 'Czerny Op. 599':[76,108]};
 function demoPieces(){
   const ago = n => key(addDays(today(), -n)), now = Date.now();
-  const mk = (name, status, target, hist) => ({id:uid(), name, status, target, history:hist, updated:now});
+  const mk = (name, status, target, hist) => ({id:uid(), demo:true, name, status, target, history:hist, updated:now});
   return [
     mk('Bach – Prelude in C', 'ready', 92, [{s:'learning',d:ago(400)},{s:'polishing',d:ago(200)},{s:'ready',d:ago(20)}]),
     mk('Satie – Gymnopédie No. 1', 'ready', null, [{s:'learning',d:ago(380)},{s:'ready',d:ago(150)}]),
@@ -2637,7 +2692,7 @@ function demoData(){
       const withPiece = fs.includes('Repertoire') || Math.random() < .5;
       const [b0, b1] = DEMO_TEMPO[piece] || [60, 80];
       const prog = Math.min(1, (420 - i) / 380);
-      out.push({id:uid(), date:key(d), minutes: 8 + Math.round(Math.random()*Math.random()*55) + (wk>=5?10:0),
+      out.push({id:uid(), demo:true, date:key(d), minutes: 8 + Math.round(Math.random()*Math.random()*55) + (wk>=5?10:0),
         bpm: withPiece && Math.random() < .45 ? Math.round(b0 + (b1-b0)*prog + (Math.random()*6-3)) : null,
         focus: fs, pieces: withPiece ? [piece] : [],
         rating: 2 + Math.floor(Math.random()*4), note: Math.random()<.12 ? 'Left hand finally steady in bars 9–12.' : '', start: start.getTime()});
@@ -2658,7 +2713,7 @@ function render(scrollTop){
   const c = tab !== 'today' ? compute() : null;
   document.getElementById('topRight').innerHTML = `<div class="row" style="gap:6px">
     ${tab !== 'today' && c.st.cur ? `<span class="row small" style="gap:4px;font-weight:700;color:var(--accent)">${FLAME('alive').replace('class="flame','style="width:22px;height:22px" class="flame')} ${c.st.cur}</span>` : ''}
-    ${SY.gistId ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
+    ${syncOn() ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
   </div>`;
   document.getElementById('view').innerHTML = VIEWS[tab]();
   const pm = S.timer && !pmHidden;

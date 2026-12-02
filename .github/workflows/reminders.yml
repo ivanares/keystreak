@@ -27,7 +27,9 @@ jobs:
       - run: npm ci --prefix reminders --omit=dev
       - run: node reminders/send.js
         env:
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}        # fine-grained token: Contents read/write on the private data repo only
+          DATA_REPO: ${{ vars.DATA_REPO }}               # optional; defaults to <owner>/keystreak-data
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}        # older gist setup; delete this secret once you've moved
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       # GitHub pauses scheduled workflows in repos with no activity for 60 days.
       # Re-enabling the workflow through the API keeps the reminders running.
