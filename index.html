@@ -220,6 +220,44 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   .sheet .grab{display:none}
   .toast{top:calc(env(safe-area-inset-top) + 8px)}
 }
+/* practice view */
+body.pm-open{overflow:hidden}
+body.pm-open .tabbar{display:none}
+.pm{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;overscroll-behavior:contain;animation:fade .2s;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+.pm-inner{max-width:560px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.pm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pm-main,.pm-side{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.pm-side{margin-top:auto}
+.pm-clock,.pm-block{text-align:center;padding:10px 0}
+.pm-big{font-size:clamp(56px,18vw,88px);line-height:1;margin:6px 0}
+.pm-block .rt-title{font-size:24px}
+.pm-block .rt-bar{margin:12px auto 0;max-width:420px}
+.pm-goal{text-align:center}
+.pm-card .met{margin-top:0;padding-top:0;border-top:0}
+.pm-timing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.pm-timing div{background:var(--surface2);border-radius:14px;padding:10px 4px}
+.pm-timing b{display:block;font-family:Fraunces,Georgia,serif;font-size:28px;line-height:1.1}
+.pm-timing b small{font-size:13px}
+.pm-timing span{font-size:11px;color:var(--muted);line-height:1.3;display:block;margin-top:4px}
+.pm-help{margin-top:10px}
+.pm-help summary{cursor:pointer;font-weight:600}
+.pm-actions{display:grid;gap:8px}
+.pm-pill{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;
+  background:var(--text);color:var(--bg);border:0;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
+.pm-pill .muted{color:inherit;opacity:.7}
+@media (orientation:landscape) and (max-height:560px){
+  .pm-inner{max-width:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;column-gap:20px}
+  .pm-top{grid-column:1/-1}
+  .pm-side{margin-top:0}
+  .pm-big{font-size:64px}
+  .pm-pill{bottom:calc(14px + env(safe-area-inset-bottom));left:auto;right:calc(16px + env(safe-area-inset-right));transform:none}
+}
+@media (min-width:900px) and (orientation:landscape){
+  .pm-inner{max-width:1000px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;column-gap:24px}
+  .pm-top{grid-column:1/-1}
+  .pm-side{margin-top:0}
+}
 /* routines */
 .routines{margin-top:14px;display:grid;gap:8px}
 .rrow{display:flex;gap:6px;align-items:center}
@@ -278,6 +316,7 @@ a{color:var(--accent)}
     <div id="topRight"></div>
   </div>
   <main id="view"></main>
+  <div id="pmRoot"></div>
 </div>
 <nav class="tabbar"><div class="inner" id="tabs"></div></nav>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -301,6 +340,7 @@ const IC = {
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   share:'<path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  down:'<path d="M6 9l6 6 6-6"/>',
   note:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.9 6 6 0 0 1 11.5-1.4 4.6 4.6 0 0 1-.3 10.3z"/>',
 };
@@ -886,11 +926,14 @@ function drawRoutineEditor(){
     </div>`);
 }
 
+function routinesSheet(){
+  openSheet(`<div class="row between" style="margin-bottom:6px"><h2>Guided routines</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>${routinesHTML()}`);
+}
 function routinesHTML(){
   const rs = S.routines;
   return `<div class="routines">
-    <div class="row between"><div class="lbl" style="margin:0">Guided routines</div>
-      <button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="rNew">${icon('plus')} New</button></div>
+    <div class="row between"><div class="small muted">Tap ▶ to start. The app walks you through each block.</div>
+      <button class="btn ghost" style="padding:6px 10px;font-size:13px;flex:none" data-act="rNew">${icon('plus')} New</button></div>
     ${rs.length ? rs.map(r => `<div class="rrow">
         <button class="rstart" data-act="rtStart" data-id="${r.id}"><span class="rplay">${icon('play')}</span>
           <span style="min-width:0"><b>${esc(r.name)}</b><span class="tiny muted" style="display:block">${r.blocks.map(b => esc(blockTitle(b))).join(' → ')}</span></span>
@@ -900,21 +943,62 @@ function routinesHTML(){
   </div>`;
 }
 
-function routineRunningHTML(){
+function routineMainHTML(){
   const r = S.timer.routine, b = r.blocks[Math.min(r.idx, r.blocks.length-1)], next = r.blocks[r.idx+1];
-  return `<div class="row between" style="gap:8px"><span class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">${esc(r.name)} · ${r.idx+1}/${r.blocks.length}</span></span><span class="tiny muted">total <span id="timer">00:00</span></span></div>
+  return `<div class="pm-block">
     <div class="rt-title">${esc(blockTitle(b))}${b.bpm ? ` <span class="tag">♩ ${b.bpm}</span>` : ''}</div>
     ${b.label ? `<div class="small muted">${esc(b.label)}</div>` : ''}
-    <div class="timer" id="rtLeft" style="margin-top:6px">--:--</div>
+    <div class="timer pm-big" id="rtLeft">--:--</div>
     <div class="rt-bar" id="rtBar">${r.blocks.map(x => `<i style="flex:${x.minutes}"><b></b></i>`).join('')}</div>
     <div class="small muted" style="margin-top:6px">${next ? `Next: ${esc(blockTitle(next))} · ${next.minutes} min` : 'Last block'}</div>
-    <div class="row wrap" style="margin-top:12px;gap:8px">
-      <button class="btn" data-act="rtMore">+1 min</button>
-      <button class="btn" data-act="rtNext">${next ? 'Next ›' : 'Done ›'}</button>
-      <button class="btn primary" data-act="timerStop">${icon('stop')} Finish</button>
-      <button class="btn ghost" data-act="timerCancel">Discard</button>
-    </div>`;
+  </div>`;
 }
+
+/* ============ practice view (full screen while a session runs) ============ */
+let pmHidden = false;
+function timingPanel(){
+  const r = MIDI.rec, now = r && timingStats(r.timing.slice(-64)), all = r && timingStats(r.timing);
+  if (!now) return `<div class="small muted">🎯 ${MET.playing ? 'Play along with the clicks. Your score appears after 8 notes on the beat.' : 'Turn on the metronome to get a timing score.'}</div>`;
+  const b = now.bias, near = Math.abs(b) < 8;
+  return `<div class="pm-timing">
+    <div><b>${now.steady}%</b><span>steady now<br>last ${now.n} notes</span></div>
+    <div><b>${all.steady}%</b><span>whole session<br>${all.n} notes</span></div>
+    <div><b>${near ? '±0' : Math.abs(b)}<small> ms</small></b><span>${near ? 'right on<br>the click' : b < 0 ? 'ahead<br>(rushing)' : 'behind<br>(dragging)'}</span></div>
+  </div>`;
+}
+const TIMING_HELP = `<details class="tiny muted pm-help"><summary>How is timing scored?</summary>
+  Only notes you play on a click count: chords count once and notes between clicks are ignored.
+  A note is <b>steady</b> if it lands within 35 ms of your usual offset from the click, so Bluetooth or speaker delay doesn’t count against you.
+  <b>Steady now</b> uses your last 64 scored notes; <b>whole session</b> uses all of them and is what gets saved.
+  The ms figure is how early or late you usually are (it includes any device delay).</details>`;
+function practiceHTML(){
+  const T = S.timer, r = T.routine, mins = byDay()[key(today())] || 0, g = S.settings.goal;
+  const label = r ? `${esc(r.name)} · block ${Math.min(r.idx+1, r.blocks.length)} of ${r.blocks.length}` : T.auto ? '🎹 Listening to your piano' : 'Practice session';
+  const main = r ? routineMainHTML() : `<div class="pm-clock"><div class="timer pm-big" id="timer">00:00</div>
+      ${T.auto ? `<div class="small muted">Logs itself after ${S.settings.midiIdle} min of silence</div>` : ''}</div>`;
+  const piano = MIDI.access ? `<div class="card pm-card">
+      <div class="row between"><span class="lbl" style="margin:0">Your playing</span><span class="small"><b id="midiNotes">${(T.notes||0).toLocaleString()}</b> notes</span></div>
+      <div id="timingLive" style="margin-top:10px">${timingPanel()}</div>${TIMING_HELP}</div>` : '';
+  return `<div class="pm" role="dialog" aria-modal="true" aria-label="Practice session"><div class="pm-inner">
+    <div class="pm-top">
+      <span class="row" style="gap:8px;min-width:0"><span class="pulse"></span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span></span>
+      <span class="row" style="gap:8px">${r ? `<span class="tiny muted">total <b data-elapsed>00:00</b></span>` : ''}
+        <button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
+    </div>
+    <div class="pm-main">${main}
+      ${mins < g ? `<div class="tiny muted pm-goal">Today so far: ${mins} of ${g} min (this session counts when you finish)</div>` : ''}
+      ${piano}</div>
+    <div class="pm-side">
+      <div class="card pm-card">${metronomeHTML()}</div>
+      <div class="pm-actions">
+        ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
+        <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
+        <button class="btn ghost" data-act="timerCancel">Discard</button>
+      </div>
+    </div>
+  </div></div>`;
+}
+const pillHTML = () => `<button class="pm-pill" data-act="pmOpen"><span class="pulse"></span><span>${S.timer.auto ? 'Listening' : 'Practicing'}</span><b data-elapsed>00:00</b><span class="muted">Open ›</span></button>`;
 
 function audioUnlock(){ // must run inside a tap so phones allow sound later
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
@@ -950,7 +1034,7 @@ function routineTick(){
     const late = Date.now() - r.blockStart > 5000; // app was asleep: catch up quietly
     if (r.idx >= r.blocks.length) return routineFinish(r.blockStart, !late);
     if (!late) chime(false);
-    applyBlock(); if (tab === 'today') render();
+    applyBlock(); render();
   }
   const left = document.getElementById('rtLeft');
   if (left) {
@@ -1009,7 +1093,7 @@ function midiNote(t, n, v, perfT){
   if (!S.timer) {
     if (!S.settings.midiAuto) return;
     S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
-    keepAwake(true); saveLocal(); if (tab === 'today') render();
+    keepAwake(true); saveLocal(); pmHidden = false; render();
     toast('🎹 Playing detected. Logging your practice.');
   }
   S.timer.notes = (S.timer.notes || 0) + 1; S.timer.lastNote = t;
@@ -1110,7 +1194,7 @@ function timingSample(perfT){
   if (best === null || Math.abs(best) > beat * 0.3) return; // an off-beat note, not an attempt at the click
   r.timing.push(Math.round(best));
   const st = timingStats(r.timing.slice(-64)), el = document.getElementById('timingLive');
-  if (el && st) el.innerHTML = timingLine(st);
+  if (el) el.innerHTML = timingPanel();
 }
 // steady = share of onsets within ±35 ms of your own average offset (so device latency doesn't count against you)
 function timingStats(arr){
@@ -1254,7 +1338,7 @@ async function insightsSheet(id){
       <div class="kpis">
         <div class="kpi"><div class="l">Notes</div><div class="v">${fmtNotes(ins.n)}</div></div>
         <div class="kpi"><div class="l">Playing</div><div class="v">${fmtActive(Math.min(ins.active, s.minutes))}</div><div class="d muted">of ${fmtMin(s.minutes)}</div></div>
-        <div class="kpi"><div class="l">Timing</div><div class="v">${ins.timing ? ins.timing.steady + '%' : '—'}</div><div class="d muted">${ins.timing ? (Math.abs(ins.timing.bias) < 8 ? 'on the click' : ins.timing.bias < 0 ? `${-ins.timing.bias} ms ahead` : `${ins.timing.bias} ms behind`) : 'use the metronome'}</div></div>
+        <div class="kpi"><div class="l">Timing</div><div class="v">${ins.timing ? ins.timing.steady + '%' : '—'}</div><div class="d muted">${ins.timing ? `steady over ${ins.timing.n} notes · ` + (Math.abs(ins.timing.bias) < 8 ? 'on the click' : ins.timing.bias < 0 ? `${-ins.timing.bias} ms ahead` : `${ins.timing.bias} ms behind`) : 'use the metronome'}</div></div>
         <div class="kpi"><div class="l">Dynamics</div><div class="v">${dynOf(ins.vel)}</div><div class="d muted">avg velocity ${ins.vel}</div></div>
       </div>
       ${insightsBody(ins)}
@@ -1360,24 +1444,15 @@ VIEWS.today = () => {
   const shields = Array.from({length:S.settings.rest}, (_,i) => `<span style="color:${i < c.st.shieldsLeft ? 'var(--accent2)' : 'var(--line)'}">${icon('shield')}</span>`).join('');
   const todays = S.sessions.filter(s => s.date === tk).sort((a,b)=>(a.start||0)-(b.start||0));
   const L = c.lvl;
-  const timer = S.timer?.routine ? routineRunningHTML()
-    : S.timer?.auto
-    ? `<div class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">🎹 Listening to your piano</span></div>
-       <div class="timer" id="timer">00:00</div>
-       <div class="small muted"><span id="midiNotes">${(S.timer.notes||0).toLocaleString()}</span> notes · logs itself after ${S.settings.midiIdle} min of silence</div>
-       <div class="row wrap" style="margin-top:12px">
-         <button class="btn primary" data-act="timerStop">${icon('stop')} Finish now</button>
-         <button class="btn ghost" data-act="timerCancel">Discard</button>
-       </div>`
-    : S.timer
-    ? `<div class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">Practicing…</span></div>
-       <div class="timer" id="timer">00:00</div>
-       <div class="row wrap" style="margin-top:12px">
-         <button class="btn primary" data-act="timerStop">${icon('stop')} Finish</button>
-         <button class="btn ghost" data-act="timerCancel">Discard</button>
-       </div>`
+  const timer = S.timer
+    ? `<div class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">Session running</span></div>
+       <div class="timer" data-elapsed>00:00</div>
+       <button class="btn primary" style="margin-top:12px" data-act="pmOpen">Open practice view</button>`
     : `<button class="btn primary big" data-act="timerStart">${icon('play')} Start practicing</button>
-       <button class="btn ghost" style="width:100%;margin-top:8px" data-act="logNew">${icon('plus')} Log a session manually</button>`;
+       <div class="row wrap" style="gap:8px;margin-top:8px">
+         <button class="btn" style="flex:1 1 130px;min-width:0" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
+         <button class="btn ghost" style="flex:1 1 130px;min-width:0" data-act="logNew">${icon('plus')} Log manually</button>
+       </div>`;
 
   return `<div class="stack">
     <div><div class="muted small">${t.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'long'})}</div><h1>${greeting()}</h1></div>
@@ -1405,8 +1480,7 @@ VIEWS.today = () => {
           </div>
           <div style="flex:1;min-width:0">${timer}</div>
         </div>
-        ${S.timer ? '' : routinesHTML()}
-        ${metronomeHTML()}
+        ${S.timer ? '' : metronomeHTML()}
         <div class="nudge small" style="margin-top:14px">${nudge(c)}</div>
       </div>
       <div class="card">
@@ -1767,11 +1841,11 @@ async function keepAwake(on){
   } catch(e){}
 }
 setInterval(() => {
-  const el = document.getElementById('timer');
-  if (el && S.timer) {
+  const els = document.querySelectorAll('#timer, [data-elapsed]');
+  if (els.length && S.timer) {
     const sec = Math.floor((Date.now() - S.timer.start)/1000);
     const h = Math.floor(sec/3600), m = Math.floor(sec/60)%60, s = sec%60;
-    el.textContent = (h ? h+':'+pad(m) : pad(m)) + ':' + pad(s);
+    const txt = (h ? h+':'+pad(m) : pad(m)) + ':' + pad(s); els.forEach(el => el.textContent = txt);
   }
   routineTick();
   midiIdleCheck();
@@ -1854,7 +1928,6 @@ function metronomeHTML(){
       <div class="met-bpm"><b id="metBpm">${s.metBpm}</b><span><span id="metName">${tempoName(s.metBpm)}</span> · BPM</span></div>
       <button class="btn icon" data-act="bpm" data-d="1" aria-label="Faster">+</button>
     </div>
-    ${MIDI.access ? `<div class="small" id="timingLive">${MIDI.rec && timingStats(MIDI.rec.timing.slice(-64)) ? timingLine(timingStats(MIDI.rec.timing.slice(-64))) : '🎯 Start a session and play along: your timing score appears here'}</div>` : ''}
     <input type="range" id="metRange" min="30" max="250" value="${s.metBpm}" aria-label="Tempo">
     <div class="row between wrap" style="gap:8px">
       <div class="row" style="gap:6px"><span class="tiny muted">Beats</span>
@@ -1870,7 +1943,9 @@ function metronomeHTML(){
 /* ============ actions ============ */
 const ACT = {
   tab: el => { tab = el.dataset.tab; render(true); },
-  timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; save(); keepAwake(true); render(); },
+  timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; pmHidden = false; save(); keepAwake(true); render(); },
+  pmHide: () => { pmHidden = true; render(); },
+  pmOpen: () => { pmHidden = false; render(); },
   timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; recDiscard(); save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
     const T = S.timer, start = T.start, r = T.routine;
@@ -1891,13 +1966,15 @@ const ACT = {
     }
     logSheet(sess);
   },
+  routinesOpen: () => routinesSheet(),
   rtStart: el => {
+    closeSheet();
     const src = S.routines.find(x => x.id === el.dataset.id); if (!src || S.timer) return;
     if (!src.blocks.length) return routineEditor(src);
     audioUnlock();
     const now = Date.now();
     S.timer = {start: now, bpm: null, routine: {id: src.id, name: src.name, blocks: JSON.parse(JSON.stringify(src.blocks)), idx: 0, blockStart: now, extra: 0, autoMet: false}};
-    applyBlock(); save(); keepAwake(true); render();
+    pmHidden = false; applyBlock(); save(); keepAwake(true); render();
   },
   rtNext: () => {
     const r = S.timer?.routine; if (!r) return;
@@ -2207,6 +2284,10 @@ function render(scrollTop){
     ${SY.gistId ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
   </div>`;
   document.getElementById('view').innerHTML = VIEWS[tab]();
+  const pm = S.timer && !pmHidden;
+  document.getElementById('pmRoot').innerHTML = S.timer ? (pm ? practiceHTML() : pillHTML()) : '';
+  document.body.classList.toggle('pm-open', !!pm);
+  if (S.timer) routineTick();
   const hs = document.getElementById('heatScroll');
   if (hs && heatYear === today().getFullYear()) hs.scrollLeft = hs.scrollWidth;
   if (scrollTop) window.scrollTo(0,0);
