@@ -188,6 +188,13 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .set-row:first-of-type{border-top:0}
 .stepper{display:flex;align-items:center;gap:8px}
 .stepper b{min-width:54px;text-align:center;font-variant-numeric:tabular-nums}
+/* pieces */
+.pgrid{display:grid;gap:10px}
+@media(min-width:740px){.pgrid{grid-template-columns:1fr 1fr}}
+.piece{display:grid;gap:3px;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--pc);border-radius:16px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;box-shadow:var(--shadow);min-width:0}
+.piece .pn{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:var(--pc);background:color-mix(in srgb,var(--pc) 16%,transparent);white-space:nowrap}
+.warn{color:var(--danger)}
 /* metronome */
 .met{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:grid;gap:10px}
 .met-main{display:flex;align-items:center;justify-content:center;gap:18px}
@@ -243,6 +250,7 @@ const IC = {
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   share:'<path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  note:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.9 6 6 0 0 1 11.5-1.4 4.6 4.6 0 0 1-.3 10.3z"/>',
 };
 const icon = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${IC[n]}</svg>`;
@@ -251,9 +259,13 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4};
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30'};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
-function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null}; }
+// pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
+// Sessions refer to pieces by name; a piece only gets a record once you set its status/target or add it yourself.
+function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null, pieces:[], push:{}}; }
+// push: {deviceId: {endpoint, keys, tz, device, updated}} — devices that want reminders (read by reminders/send.js)
+const pkey = name => String(name||'').trim().toLowerCase();
 function load(){
   try{
     const s = JSON.parse(localStorage.getItem(LS));
@@ -262,6 +274,8 @@ function load(){
       s.unlocked = s.unlocked || {};
       s.deleted = s.deleted || {};
       s.settingsUpdated = s.settingsUpdated || 0;
+      s.pieces = s.pieces || [];
+      s.push = s.push || {};
       return s;
     }
   }catch(e){}
@@ -291,10 +305,26 @@ function mergeData(a, b){
   const settings = {...DEFAULT_SETTINGS, ...((bT > aT ? b.settings : a.settings) || {})};
   const unlocked = {...(b.unlocked||{})};
   for (const [k,v] of Object.entries(a.unlocked||{})) if (!unlocked[k] || v < unlocked[k]) unlocked[k] = v;
-  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked};
+  // pieces: newest edit wins per id; if two devices created the same piece separately, keep the newer one per name
+  const pm = new Map();
+  for (const p of [...(a.pieces||[]), ...(b.pieces||[])]) {
+    const cur = pm.get(p.id);
+    if (!cur || (p.updated||0) > (cur.updated||0)) pm.set(p.id, p);
+  }
+  const byName = new Map();
+  for (const p of pm.values()) {
+    if (deleted[p.id] && deleted[p.id] >= (p.updated||0)) continue;
+    const k = pkey(p.name), cur = byName.get(k);
+    if (!cur || (p.updated||0) > (cur.updated||0) || ((p.updated||0) === (cur.updated||0) && p.id < cur.id)) byName.set(k, p);
+  }
+  const pieces = [...byName.values()].sort((x,y) => x.id < y.id ? -1 : 1);
+  const push = {};
+  for (const src of [a.push||{}, b.push||{}]) for (const [id,p] of Object.entries(src)) if (!push[id] || (p.updated||0) > (push[id].updated||0)) push[id] = p;
+  for (const id of Object.keys(push)) if (deleted[id] && deleted[id] >= (push[id].updated||0)) delete push[id];
+  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, push: Object.fromEntries(Object.entries(push).sort())};
 }
-const payload = () => ({app:'keystreak', v:1, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked});
-const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked]);
+const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push});
+const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}]);
 
 async function gh(path, opt = {}){
   const r = await fetch('https://api.github.com' + path, {...opt, cache:'no-store', headers:{
@@ -399,6 +429,76 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
 const niceDate = k => parse(k).toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
 
+/* ============ reminders (web push) ============ */
+// The GitHub Actions job in reminders/ reads S.push + settings from the synced gist and sends the pushes.
+const VAPID_PUBLIC = 'BIG6ixDea3hP4Hv_dhJlXYkgv9X2lF0eQaauV_6vH-faDKAgQcXM6-m9HcC8AU7dHyLnKSlEPn7th0ydKRldzHs';
+const PUSH_LS = 'keystreak.pushId';
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const myPushId = () => { try { return localStorage.getItem(PUSH_LS); } catch(e) { return null; } };
+const pushOnHere = () => { const id = myPushId(); return !!(id && S.push[id]); };
+const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch(e) { return 'UTC'; } };
+function deviceName(){
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (isIOS) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+  return 'Computer';
+}
+function b64urlBytes(s){
+  const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+async function pushOn(){
+  if (!SY.gistId) return toast('Turn on sync first');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notifications weren’t allowed'); return render(); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64urlBytes(VAPID_PUBLIC)});
+    const j = sub.toJSON(), id = myPushId() || uid();
+    S.push[id] = {endpoint: j.endpoint, keys: j.keys, tz: deviceTz(), device: deviceName(), updated: Date.now()};
+    try { localStorage.setItem(PUSH_LS, id); } catch(e){}
+    save(); render(); toast('Reminders are on for this device');
+  } catch(e) { toast('Couldn’t turn on reminders: ' + e.message); }
+}
+async function pushOff(){
+  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch(e){}
+  const id = myPushId();
+  if (id) { S.deleted[id] = Date.now(); delete S.push[id]; }
+  try { localStorage.removeItem(PUSH_LS); } catch(e){}
+  save(); render(); toast('Reminders are off for this device');
+}
+// Keep this device's time zone current (e.g. after travelling), and drop the local flag if another device removed us.
+function pushRefresh(){
+  const id = myPushId(); if (!id) return;
+  const p = S.push[id];
+  if (!p) { if (S.deleted[id]) try { localStorage.removeItem(PUSH_LS); } catch(e){} return; }
+  if (p.tz !== deviceTz()) { p.tz = deviceTz(); p.updated = Date.now(); save(); }
+}
+function remindersCard(){
+  const s = S.settings, on = pushOnHere();
+  const devices = Object.values(S.push).map(p => p.device || 'Device');
+  let body;
+  if (!SY.gistId) body = `<div class="small muted">Reminders use your sync connection, so turn on sync above first.</div>`;
+  else if (!pushSupported()) body = `<div class="small muted">${isIOS && !isStandalone()
+    ? 'On iPhone and iPad, reminders only work in the installed app. Add Keystreak to your Home Screen (Share → <i>Add to Home Screen</i>), open it from there, and come back here.'
+    : 'This browser can’t receive notifications.'}</div>`;
+  else body = `
+    ${Notification.permission === 'denied' ? `<div class="nudge small" style="margin-bottom:10px">Notifications are blocked for Keystreak. Allow them in your device settings, then come back.</div>` : ''}
+    <div class="set-row"><div><b>Remind me at</b><div class="small muted">Only if you haven’t practiced yet</div></div><input type="time" data-set="remindTime" value="${esc(s.remindTime||'')}" style="width:auto"></div>
+    <div class="set-row"><div><b>Last call</b><div class="small muted">A second nudge if you still haven’t</div></div>
+      <div class="row" style="gap:6px"><input type="time" data-set="remindLast" value="${esc(s.remindLast||'')}" style="width:auto">${s.remindLast ? `<button class="btn icon ghost" data-act="lastOff" aria-label="Turn off last call">${icon('x')}</button>` : ''}</div></div>
+    <div class="row wrap" style="margin-top:12px">
+      ${on ? `<button class="btn" data-act="pushTest">Send a test</button><button class="btn ghost" data-act="pushOff">Turn off on this device</button>`
+           : `<button class="btn primary" data-act="pushOn">Turn on for this device</button>`}
+    </div>
+    <div class="tiny muted" style="margin-top:10px">${devices.length ? `On for: ${devices.map(esc).join(', ')}. ` : ''}Times use each device’s time zone. Reminders are sent by a scheduled job that runs every 15 minutes, so they can arrive up to ~20 minutes late.</div>`;
+  return `<div class="card span2"><h3>Daily reminder</h3>${body}</div>`;
+}
+
 /* ============ analytics ============ */
 function byDay(list = S.sessions){ const m = {}; for (const s of list) m[s.date] = (m[s.date]||0) + s.minutes; return m; }
 const isDone = (day,k) => (day[k]||0) >= S.settings.minDay;
@@ -467,6 +567,9 @@ const ACH = [
   {id:'owl', ic:'🦉', t:'Night owl', d:'Start after 10 pm', ok:a=>a.owl},
   {id:'allround', ic:'🎨', t:'All-rounder', d:'Practice 5 focus areas', ok:a=>a.focusN>=5},
   {id:'reflect', ic:'📝', t:'Reflective', d:'Write notes on 10 sessions', ok:a=>a.notes>=10},
+  {id:'ready1', ic:'🎤', t:'Ready to perform', d:'Get a piece performance-ready', ok:a=>a.ready>=1},
+  {id:'ready5', ic:'📚', t:'Repertoire', d:'5 performance-ready pieces', ok:a=>a.ready>=5},
+  {id:'target', ic:'🎯', t:'Up to speed', d:'Reach a piece’s target tempo', ok:a=>a.atTarget},
 ];
 
 function compute(){
@@ -485,7 +588,9 @@ function compute(){
   const goal = S.settings.goal, weeks = {};
   for (const k in day) if (day[k] >= goal) { const w = key(weekStart(parse(k))); weeks[w] = (weeks[w]||0)+1; }
   for (const w in weeks) if (weeks[w] >= 7) perfect = true;
-  const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect};
+  const plist = pieceList();
+  const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect,
+    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target)};
   const unlocked = ACH.filter(x => x.ok(a)).map(x => x.id);
   return {day, st, total, lvl:levelInfo(total), unlocked};
 }
@@ -544,12 +649,122 @@ function aggregate(list){
   const focus = {}, pieces = {}, wd = [0,0,0,0,0,0,0], tod = {Morning:0, Afternoon:0, Evening:0, Night:0};
   for (const s of list) {
     (s.focus||[]).forEach(f => focus[f] = (focus[f]||0) + s.minutes);
-    (s.pieces||[]).forEach(p => pieces[p] = (pieces[p]||0) + s.minutes);
+    (s.pieces||[]).forEach(p => pieces[p] = (pieces[p]||0) + s.minutes / s.pieces.length); // split the session across its pieces
     wd[(parse(s.date).getDay()+6)%7] += s.minutes;
     if (s.start) { const h = new Date(s.start).getHours(); tod[h>=5&&h<12?'Morning':h>=12&&h<17?'Afternoon':h>=17&&h<22?'Evening':'Night'] += s.minutes; }
   }
   const sort = o => Object.entries(o).sort((a,b)=>b[1]-a[1]);
   return {focus:sort(focus), pieces:sort(pieces), wd, tod:Object.entries(tod).filter(x=>x[1]>0)};
+}
+
+/* ============ pieces ============ */
+const PSTATUS = {
+  learning: {label:'Learning', color:'var(--accent2)', hint:'Notes and fingering'},
+  polishing: {label:'Polishing', color:'var(--accent)', hint:'Up to tempo, musicality'},
+  ready: {label:'Ready', color:'var(--good)', hint:'Performance-ready'},
+  shelved: {label:'Shelved', color:'var(--muted)', hint:'Parked for now'},
+};
+const daysSince = k => Math.round((today() - parse(k)) / 864e5);
+const agoDays = n => n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
+
+// Every piece: tracked records plus names that only appear in sessions.
+function pieceList(){
+  const m = new Map();
+  for (const p of S.pieces) m.set(pkey(p.name), {key:pkey(p.name), name:p.name, rec:p, minutes:0, sessions:0, first:null, last:null, tempos:{}, notes:[]});
+  for (const s of S.sessions) for (const n of s.pieces||[]) {
+    const k = pkey(n); if (!k) continue;
+    let o = m.get(k);
+    if (!o) { o = {key:k, name:n.trim(), rec:null, minutes:0, sessions:0, first:null, last:null, tempos:{}, notes:[]}; m.set(k, o); }
+    o.minutes += s.minutes / s.pieces.length; o.sessions++;
+    if (!o.first || s.date < o.first) o.first = s.date;
+    if (!o.last || s.date > o.last) o.last = s.date;
+    if (s.bpm) o.tempos[s.date] = Math.max(o.tempos[s.date]||0, s.bpm);
+    if (s.note) o.notes.push([s.date, s.note]);
+  }
+  return [...m.values()].map(o => {
+    const tempos = Object.entries(o.tempos).sort((a,b)=>a[0].localeCompare(b[0]));
+    return {...o, tempos, status:o.rec?.status || 'learning', target:o.rec?.target || null,
+      best: tempos.length ? Math.max(...tempos.map(t=>t[1])) : null,
+      idle: o.last ? daysSince(o.last) : null};
+  }).sort((a,b) => (b.last||'').localeCompare(a.last||'') || a.name.localeCompare(b.name));
+}
+const findPiece = key => pieceList().find(p => p.key === key);
+const needsAttention = p => (p.status === 'learning' || p.status === 'polishing') && p.idle !== null && p.idle >= 7;
+
+// Create the record for a piece on first edit.
+function pieceRec(name){
+  const k = pkey(name);
+  let r = S.pieces.find(p => pkey(p.name) === k);
+  if (!r) { r = {id:uid(), name:name.trim(), status:'learning', target:null, history:[{s:'learning', d:key(today())}], updated:Date.now()}; S.pieces.push(r); }
+  return r;
+}
+
+function lineChart(pts, target){
+  const W=640, H=200, pl=36, pr=12, pt=14, pb=26;
+  const xs = pts.map(p => parse(p[0]).getTime()), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const vals = pts.map(p => p[1]);
+  const lo = Math.floor(Math.min(...vals, target||Infinity) * 0.92), hi = Math.ceil(Math.max(...vals, target||0) * 1.05);
+  const X = t => x1 === x0 ? (pl + W - pr)/2 : pl + (t - x0)/(x1 - x0) * (W - pl - pr);
+  const Y = v => pt + (H - pt - pb) * (1 - (v - lo)/((hi - lo) || 1));
+  const step = niceStep(hi - lo);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tempo over time">`;
+  for (let v = Math.ceil(lo/step)*step; v <= hi; v += step) s += `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  if (target) s += `<line x1="${pl}" x2="${W-pr}" y1="${Y(target)}" y2="${Y(target)}" stroke="var(--good)" stroke-dasharray="5 5" stroke-width="1.5"/><text x="${W-pr}" y="${Y(target)-5}" text-anchor="end" style="fill:var(--good)">target ${target}</text>`;
+  s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>`${X(parse(p[0]).getTime())},${Y(p[1])}`).join(' ')}"/>`;
+  s += pts.map(p => `<circle cx="${X(parse(p[0]).getTime())}" cy="${Y(p[1])}" r="4" fill="var(--accent)"><title>${parse(p[0]).toDateString()}: ${p[1]} BPM</title></circle>`).join('');
+  const lbl = k => parse(k).toLocaleDateString(undefined, {day:'numeric', month:'short'});
+  s += `<text x="${pl}" y="${H-7}">${lbl(pts[0][0])}</text>`;
+  if (pts.length > 1) s += `<text x="${W-pr}" y="${H-7}" text-anchor="end">${lbl(pts[pts.length-1][0])}</text>`;
+  return s + '</svg>';
+}
+
+function pieceCard(p){
+  const st = PSTATUS[p.status], warn = needsAttention(p);
+  const prog = p.target && p.best ? Math.min(1, p.best / p.target) : null;
+  return `<button class="piece" data-act="piece" data-k="${esc(p.key)}" style="--pc:${st.color}">
+    <div class="row between" style="gap:8px"><b class="pn">${esc(p.name)}</b><span class="pchip">${st.label}</span></div>
+    <div class="small muted">${p.sessions ? `${fmtMin(p.minutes)} · ${p.sessions} session${p.sessions>1?'s':''}` : 'Not practiced yet'}</div>
+    ${p.last ? `<div class="small ${warn ? 'warn' : 'muted'}">${warn ? '⚠ ' : ''}Last played ${agoDays(p.idle)}</div>` : ''}
+    ${prog !== null ? `<div class="row" style="gap:8px;margin-top:6px"><div class="bar" style="flex:1;height:6px"><i style="width:${(prog*100).toFixed(0)}%"></i></div><span class="tiny muted">♩ ${p.best}/${p.target}</span></div>` : ''}
+  </button>`;
+}
+
+function pieceSheet(key){
+  const p = findPiece(key); if (!p) return closeSheet();
+  const notes = p.notes.slice(-4).reverse();
+  openSheet(`
+    <div class="row between" style="margin-bottom:6px"><h2 style="min-width:0;overflow-wrap:anywhere">${esc(p.name)}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="small muted" style="margin-bottom:14px">${p.first ? `Practicing since ${parse(p.first).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}` : 'Not practiced yet'}</div>
+    <div class="stack">
+      <div><div class="lbl">Stage</div>
+        <div class="seg" style="display:flex">${Object.entries(PSTATUS).map(([k,v]) => `<button class="${p.status===k?'on':''}" style="flex:1;padding:9px 4px" data-act="pStatus" data-k="${esc(p.key)}" data-v="${k}">${v.label}</button>`).join('')}</div>
+        <div class="tiny muted" style="margin-top:6px">${PSTATUS[p.status].hint}</div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Time</div><div class="v">${fmtMin(p.minutes)}</div></div>
+        <div class="kpi"><div class="l">Sessions</div><div class="v">${p.sessions}</div></div>
+        <div class="kpi"><div class="l">Last played</div><div class="v" style="font-size:20px">${p.last ? agoDays(p.idle) : '—'}</div></div>
+        <div class="kpi"><div class="l">Best tempo</div><div class="v">${p.best ? '♩ '+p.best : '—'}</div></div>
+      </div>
+      <label class="f">Target tempo (BPM) <input type="number" inputmode="numeric" min="20" max="300" value="${p.target||''}" placeholder="e.g. 120" data-ptarget="${esc(p.key)}"></label>
+      <div><div class="lbl">Tempo progress</div>
+        ${p.tempos.length ? lineChart(p.tempos, p.target) : `<div class="small muted">Log a tempo with your sessions (or use the metronome during the timer) to see it climb here.</div>`}</div>
+      ${notes.length ? `<div><div class="lbl">Recent notes</div>${notes.map(([d,n]) => `<div class="small" style="margin:6px 0"><span class="muted">${parse(d).toLocaleDateString(undefined,{day:'numeric',month:'short'})} ·</span> ${esc(n)}</div>`).join('')}</div>` : ''}
+      <div><div class="lbl">Rename</div>
+        <div class="row" style="gap:8px"><input id="p-rename" value="${esc(p.name)}" style="flex:1;min-width:0"><button class="btn" data-act="pRename" data-k="${esc(p.key)}">Save</button></div>
+        <div class="tiny muted" style="margin-top:6px">Also renames it in past sessions.</div></div>
+      ${p.sessions ? '' : `<button class="btn danger ghost" data-act="pRemove" data-k="${esc(p.key)}">${icon('trash')} Remove piece</button>`}
+    </div>`);
+}
+
+function addPieceSheet(){
+  openSheet(`
+    <div class="row between" style="margin-bottom:14px"><h2>Add a piece</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="stack">
+      <label class="f">Name <input id="np-name" placeholder="e.g. Chopin – Waltz in A minor" autocomplete="off"></label>
+      <label class="f">Target tempo (BPM) <input id="np-target" type="number" inputmode="numeric" min="20" max="300" placeholder="Optional"></label>
+      <button class="btn primary big" data-act="pCreate">Add piece</button>
+    </div>`);
+  setTimeout(() => document.getElementById('np-name')?.focus(), 50);
 }
 
 /* ============ UI state ============ */
@@ -560,7 +775,7 @@ let sumType = 'month';
 let sumDate = new Date(today().getFullYear(), today().getMonth(), 1);
 let draft = null; // session being edited in the sheet
 
-const TABS = [['today','Today','today'],['cal','Calendar','cal'],['stats','Stats','stats'],['wrap','Summary','wrap'],['settings','Settings','gear']];
+const TABS = [['today','Today','today'],['cal','Calendar','cal'],['pieces','Pieces','note'],['stats','Stats','stats'],['wrap','Summary','wrap'],['settings','Settings','gear']];
 
 /* ============ views ============ */
 const NUDGES = [
@@ -577,6 +792,8 @@ function nudge(c){
   if (mins >= g) return mins >= g*2 ? 'Double goal today. That’s how pieces get learned.' : 'Goal met for today. Anything more is a bonus.';
   if (mins > 0) return `${g - mins} more minutes to hit today’s goal.`;
   if (c.st.cur > 0 && h >= 18) return `Your ${c.st.cur}-day streak needs you tonight. Even ${S.settings.minDay} minutes keeps it alive.`;
+  const lonely = pieceList().filter(needsAttention).sort((a,b) => b.idle - a.idle)[0];
+  if (lonely) return `${esc(lonely.name)} misses you. Last played ${agoDays(lonely.idle)}.`;
   const doy = Math.floor((today() - new Date(today().getFullYear(),0,0))/864e5);
   return NUDGES[doy % NUDGES.length];
 }
@@ -794,6 +1011,14 @@ VIEWS.wrap = () => {
     chart = barChart(vals.map(v=>+(v/60).toFixed(1)), MONTHS, {short:MON3, hi:vals.indexOf(Math.max(...vals)), fmt:v=>`${+v.toFixed(1)}h`, title:'Hours per month'});
   }
   const topPiece = p.ag.pieces[0], topFocus = p.ag.focus[0];
+  const fk = key(p.r.from), tk2 = key(p.r.to);
+  const readyIn = S.pieces.filter(x => x.status === 'ready' && (x.history||[]).some(h => h.s === 'ready' && h.d >= fk && h.d <= tk2)).map(x => x.name);
+  // biggest tempo gain within the period
+  let gain = null;
+  for (const pc of pieceList()) {
+    const t = pc.tempos.filter(([d]) => d >= fk && d <= tk2);
+    if (t.length >= 2 && t[t.length-1][1] - t[0][1] > (gain?.d || 0)) gain = {name:pc.name, from:t[0][1], to:t[t.length-1][1], d:t[t.length-1][1] - t[0][1]};
+  }
   const favWd = p.ag.wd.some(v=>v) ? WD[p.ag.wd.indexOf(Math.max(...p.ag.wd))] : '—';
   return `<div class="stack">
     <div class="row between wrap">
@@ -830,7 +1055,27 @@ VIEWS.wrap = () => {
     ${p.n ? `<div class="card small"><h3>Highlights</h3>
       <div>${topFocus?`Most time went to <b>${esc(topFocus[0])}</b> (${fmtMin(topFocus[1])}).`:''}
       ${topPiece?` Your most-played piece was <b>${esc(topPiece[0])}</b>.`:''}
+      ${readyIn.length?` 🎤 Performance-ready: <b>${readyIn.map(esc).join(', ')}</b>.`:''}
+      ${gain?` Biggest tempo gain: <b>${esc(gain.name)}</b>, from ♩ ${gain.from} to ♩ ${gain.to}.`:''}
       ${p.longestS?` Longest single session: <b>${fmtMin(p.longestS.minutes)}</b> on ${parse(p.longestS.date).toLocaleDateString(undefined,{day:'numeric',month:'long'})}.`:''}</div></div>` : ''}
+  </div>`;
+};
+
+VIEWS.pieces = () => {
+  const all = pieceList();
+  const add = `<button class="btn primary" data-act="addPiece">${icon('plus')} Add piece</button>`;
+  if (!all.length) return `<div class="stack"><div class="row between"><h1>Pieces</h1>${add}</div>
+    <div class="card empty-state">Add the pieces you’re working on, or just type them when you log a session.<br>Then move each one from <b>Learning</b> to <b>Polishing</b> to <b>Ready</b>.</div></div>`;
+  const counts = Object.keys(PSTATUS).map(k => [k, all.filter(p => p.status === k).length]).filter(x => x[1]);
+  const attn = all.filter(needsAttention);
+  return `<div class="stack">
+    <div class="row between"><h1>Pieces</h1>${add}</div>
+    <div class="row wrap" style="gap:8px">${counts.map(([k,n]) => `<span class="pchip" style="--pc:${PSTATUS[k].color};font-size:12px;padding:5px 10px">${n} ${PSTATUS[k].label.toLowerCase()}</span>`).join('')}</div>
+    ${attn.length ? `<div class="nudge small">${esc(attn.sort((a,b)=>b.idle-a.idle)[0].name)} hasn’t been played in ${attn[0].idle} days${attn.length>1?` (and ${attn.length-1} more need attention)`:''}.</div>` : ''}
+    ${Object.keys(PSTATUS).map(k => {
+      const list = all.filter(p => p.status === k);
+      return list.length ? `<div><h3 style="margin:6px 0 10px">${PSTATUS[k].label} <span class="muted small">${list.length}</span></h3><div class="pgrid">${list.map(pieceCard).join('')}</div></div>` : '';
+    }).join('')}
   </div>`;
 };
 
@@ -874,6 +1119,7 @@ VIEWS.settings = () => {
           </div>
           <div class="tiny muted" style="margin-top:8px">The token stays in this browser and is only sent to api.github.com.</div>`}
       </div>
+      ${remindersCard()}
       <div class="card span2">
         <h3>Data</h3>
         <div class="small muted" style="margin-bottom:12px">${SY.gistId ? 'Saved on this device and synced to GitHub.' : 'Stored on this device only, unless you turn on sync above.'} Export a backup now and then.</div>
@@ -902,7 +1148,13 @@ function openSheet(html){
 function closeSheet(){ const el = document.getElementById('scrim'); if (el) el.remove(); document.body.style.overflow = ''; draft = null; }
 
 function logSheet(sess){
-  const pieces = [...new Set(S.sessions.flatMap(s=>s.pieces||[]))].slice(-60);
+  // Active pieces become tap-to-select chips; anything else goes in the free-text field.
+  const plist = pieceList();
+  const sel = new Set((sess.pieces||[]).map(pkey));
+  const chipPieces = plist.filter(p => p.status === 'learning' || p.status === 'polishing' || sel.has(p.key)).slice(0, 14);
+  const chipKeys = new Set(chipPieces.map(p => p.key));
+  const otherText = (sess.pieces||[]).filter(n => !chipKeys.has(pkey(n))).join(', ');
+  const pieces = plist.filter(p => !chipKeys.has(p.key)).map(p => p.name).slice(0, 80);
   const isNew = !S.sessions.some(s=>s.id===sess.id);
   const focusOpts = [...new Set([...S.settings.focus, ...(sess.focus||[])])];
   openSheet(`
@@ -912,7 +1164,9 @@ function logSheet(sess){
       <div><div class="lbl">Minutes</div>
         <div class="minutes"><button class="btn" data-act="minAdj" data-d="-5">−5</button><input id="f-min" type="number" inputmode="numeric" min="1" max="600" value="${sess.minutes}"><button class="btn" data-act="minAdj" data-d="5">+5</button></div></div>
       <div><div class="lbl">Focus</div><div class="chips" id="f-focus">${focusOpts.map(f=>`<button class="chip ${(sess.focus||[]).includes(f)?'on':''}" data-act="chip" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div></div>
-      <label class="f">Pieces / exercises <input id="f-pieces" list="piece-list" value="${esc((sess.pieces||[]).join(', '))}" placeholder="e.g. Für Elise, Hanon 1"></label>
+      <div><div class="lbl">Pieces</div>
+        ${chipPieces.length ? `<div class="chips" id="f-pchips" style="margin-bottom:8px">${chipPieces.map(p => `<button class="chip ${sel.has(p.key)?'on':''}" data-act="chip" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+        <input id="f-pieces" list="piece-list" value="${esc(otherText)}" placeholder="${chipPieces.length ? 'Other pieces or exercises' : 'e.g. Für Elise, Hanon 1'} (comma-separated)" aria-label="Other pieces"></div>
       <datalist id="piece-list">${pieces.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
       <div><div class="lbl">How did it feel?</div><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button class="${i<=(sess.rating||0)?'on':''}" data-act="star" data-v="${i}" aria-label="${i} stars">★</button>`).join('')}</div></div>
       <label class="f">Tempo reached (BPM) <input id="f-bpm" type="number" inputmode="numeric" min="20" max="300" value="${sess.bpm||''}" placeholder="Optional, e.g. 92"></label>
@@ -1083,6 +1337,49 @@ const ACT = {
     sess.bpm = bpm;
     logSheet(sess);
   },
+  pushOn: () => pushOn(),
+  pushOff: () => { if (confirm('Stop reminders on this device?')) pushOff(); },
+  pushTest: async () => {
+    try {
+      await (await navigator.serviceWorker.ready).showNotification('🎹 Test reminder', {body:'Notifications work on this device. Real reminders arrive at your chosen time.', icon:'icon-192.png', tag:'keystreak-test'});
+    } catch(e) { toast('Couldn’t show a notification: ' + e.message); }
+  },
+  lastOff: () => { S.settings.remindLast = ''; S.settingsUpdated = Date.now(); save(); render(); },
+  piece: el => pieceSheet(el.dataset.k),
+  addPiece: () => addPieceSheet(),
+  pCreate: () => {
+    const name = document.getElementById('np-name').value.trim();
+    if (!name) return toast('Give the piece a name');
+    if (findPiece(pkey(name))?.rec) return toast('That piece is already on your list');
+    const before = compute();
+    const r = pieceRec(name), t = Math.round(+document.getElementById('np-target').value);
+    if (t >= 20 && t <= 300) r.target = t;
+    r.updated = Date.now();
+    save(); closeSheet(); tab = 'pieces'; render(true); celebrate(before);
+  },
+  pStatus: el => {
+    const p = findPiece(el.dataset.k); if (!p || p.status === el.dataset.v) return;
+    const before = compute(), r = pieceRec(p.name);
+    r.status = el.dataset.v; r.history = [...(r.history||[]), {s:r.status, d:key(today())}]; r.updated = Date.now();
+    save(); render(); pieceSheet(p.key);
+    if (r.status === 'ready') { toast(`🎤 ${p.name} is performance-ready!`); confetti(); }
+    celebrate(before);
+  },
+  pRename: el => {
+    const p = findPiece(el.dataset.k), name = document.getElementById('p-rename').value.trim();
+    if (!p || !name || name === p.name) return;
+    if (pkey(name) !== p.key && findPiece(pkey(name))) return toast('Another piece already has that name');
+    const r = pieceRec(p.name); r.name = name; r.updated = Date.now();
+    const now = Date.now();
+    for (const s of S.sessions) if ((s.pieces||[]).some(n => pkey(n) === p.key)) { s.pieces = s.pieces.map(n => pkey(n) === p.key ? name : n); s.updated = now; }
+    save(); render(); pieceSheet(pkey(name)); toast('Renamed');
+  },
+  pRemove: el => {
+    const r = S.pieces.find(p => pkey(p.name) === el.dataset.k); if (!r) return closeSheet();
+    if (!confirm(`Remove ${r.name} from your pieces?`)) return;
+    S.deleted[r.id] = Date.now(); S.pieces = S.pieces.filter(p => p !== r);
+    save(); closeSheet(); render(); toast('Piece removed');
+  },
   metToggle: () => MET.playing ? metStop() : metStart(),
   bpm: el => setBpm(S.settings.metBpm + +el.dataset.d, true),
   metBeats: el => { S.settings.metBeats = +el.dataset.v; MET.beat = 0; S.settingsUpdated = Date.now(); save(); render(); },
@@ -1110,7 +1407,13 @@ const ACT = {
     const before = compute();
     const s = {...draft, minutes: Math.min(600, mins), date,
       focus: [...document.querySelectorAll('#f-focus .chip.on')].map(b=>b.dataset.v),
-      pieces: document.getElementById('f-pieces').value.split(',').map(x=>x.trim()).filter(Boolean),
+      pieces: (() => { // chips first, then typed names; typed names snap to an existing piece's spelling; no duplicates
+        const known = new Map(pieceList().map(p => [p.key, p.name])), out = new Map();
+        [...document.querySelectorAll('#f-pchips .chip.on')].map(b => b.dataset.v)
+          .concat(document.getElementById('f-pieces').value.split(',').map(x=>x.trim()).filter(Boolean))
+          .forEach(n => { const k = pkey(n); if (!out.has(k)) out.set(k, known.get(k) || n); });
+        return [...out.values()];
+      })(),
       note: document.getElementById('f-note').value.trim()};
     const bv = Math.round(+document.getElementById('f-bpm').value);
     s.bpm = bv >= 20 && bv <= 300 ? bv : null;
@@ -1164,7 +1467,7 @@ const ACT = {
   import: () => document.getElementById('importFile').click(),
   demo: () => {
     if (S.sessions.length && !confirm('Replace your current data with demo data? Export a backup first if you want to keep it.')) return;
-    S = {...fresh(), settings: S.settings, sessions: demoData()};
+    S = {...fresh(), settings: S.settings, sessions: demoData(), pieces: demoPieces()};
     S.unlocked = Object.fromEntries(compute().unlocked.map(id=>[id, key(today())]));
     save(); render(); toast('Demo data loaded');
   },
@@ -1173,6 +1476,8 @@ const ACT = {
     if (!confirm(synced ? 'Erase all sessions and settings on ALL your synced devices? This can’t be undone.' : 'Erase all sessions and settings on this device? This can’t be undone.')) return;
     const now = Date.now(), deleted = {...S.deleted};
     S.sessions.forEach(s => deleted[s.id] = now);
+    S.pieces.forEach(p => deleted[p.id] = now);
+    Object.keys(S.push).forEach(id => deleted[id] = now);
     S = {...fresh(), deleted: synced ? deleted : {}, settingsUpdated: now};
     save(); applyTheme(); render(); toast('All data erased');
   },
@@ -1202,12 +1507,19 @@ document.getElementById('importFile').addEventListener('change', async e => {
       Object.assign(S, mergeData(S, d));
     } else {
       if (!confirm(`Import ${d.sessions.length} sessions? This replaces the data on this device.`)) return;
-      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, timer:S.timer};
+      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, pieces:d.pieces||[], push:d.push||{}, timer:S.timer};
     }
     save(); applyTheme(); render(); toast('Backup imported');
   } catch(err) { toast('That file isn’t a Keystreak backup'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.ptarget; if (k === undefined) return;
+  const p = findPiece(k); if (!p) return;
+  const r = pieceRec(p.name), t = Math.round(+e.target.value);
+  r.target = t >= 20 && t <= 300 ? t : null; r.updated = Date.now();
+  save(); render(); pieceSheet(k);
+});
 document.addEventListener('input', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, false); });
 document.addEventListener('change', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); if (S.timer) keepAwake(true); syncNow(); } });
@@ -1216,6 +1528,20 @@ setInterval(() => { if (!document.hidden) syncNow(); }, 5*60*1000);
 setInterval(() => setSync(syncState, syncMsg), 30*1000); // keep "synced x min ago" fresh
 
 /* ============ demo ============ */
+const DEMO_TEMPO = {'Bach – Prelude in C':[60,92], 'Hanon No. 1':[72,120], 'Chopin – Nocturne Op. 9 No. 2':[40,58], 'Beethoven – Für Elise':[80,128], 'Czerny Op. 599':[76,108]};
+function demoPieces(){
+  const ago = n => key(addDays(today(), -n)), now = Date.now();
+  const mk = (name, status, target, hist) => ({id:uid(), name, status, target, history:hist, updated:now});
+  return [
+    mk('Bach – Prelude in C', 'ready', 92, [{s:'learning',d:ago(400)},{s:'polishing',d:ago(200)},{s:'ready',d:ago(20)}]),
+    mk('Satie – Gymnopédie No. 1', 'ready', null, [{s:'learning',d:ago(380)},{s:'ready',d:ago(150)}]),
+    mk('Chopin – Nocturne Op. 9 No. 2', 'polishing', 60, [{s:'learning',d:ago(300)},{s:'polishing',d:ago(60)}]),
+    mk('Beethoven – Für Elise', 'polishing', 132, [{s:'learning',d:ago(330)},{s:'polishing',d:ago(90)}]),
+    mk('Hanon No. 1', 'learning', 120, [{s:'learning',d:ago(110)}]),
+    mk('Debussy – Clair de lune', 'learning', null, [{s:'learning',d:ago(100)}]),
+    mk('Schumann – Träumerei', 'shelved', null, [{s:'learning',d:ago(110)},{s:'shelved',d:ago(30)}]),
+  ];
+}
 function demoData(){
   const out = [], t = today(), F = DEFAULT_FOCUS;
   const P = ['Bach – Prelude in C','Satie – Gymnopédie No. 1','Chopin – Nocturne Op. 9 No. 2','Beethoven – Für Elise','Debussy – Clair de lune','Hanon No. 1','Czerny Op. 599','Schumann – Träumerei'];
@@ -1232,8 +1558,12 @@ function demoData(){
       const start = new Date(d); start.setHours(hour, Math.floor(Math.random()*60));
       const fs = [...F].sort(()=>Math.random()-.5).slice(0, 1+Math.floor(Math.random()*3));
       const piece = P[Math.floor(Math.random()*(i < 120 ? 8 : 5))];
+      const withPiece = fs.includes('Repertoire') || Math.random() < .5;
+      const [b0, b1] = DEMO_TEMPO[piece] || [60, 80];
+      const prog = Math.min(1, (420 - i) / 380);
       out.push({id:uid(), date:key(d), minutes: 8 + Math.round(Math.random()*Math.random()*55) + (wk>=5?10:0),
-        focus: fs, pieces: fs.includes('Repertoire') || Math.random()<.5 ? [piece] : [],
+        bpm: withPiece && Math.random() < .45 ? Math.round(b0 + (b1-b0)*prog + (Math.random()*6-3)) : null,
+        focus: fs, pieces: withPiece ? [piece] : [],
         rating: 2 + Math.floor(Math.random()*4), note: Math.random()<.12 ? 'Left hand finally steady in bars 9–12.' : '', start: start.getTime()});
     }
   }
@@ -1264,7 +1594,7 @@ applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 render();
 if (S.timer) keepAwake(true);
-syncNow();
+syncNow().then(pushRefresh);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

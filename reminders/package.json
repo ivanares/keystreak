@@ -1,0 +1,8 @@
+{
+  "name": "keystreak-reminders",
+  "private": true,
+  "description": "Sends Keystreak practice reminders from GitHub Actions",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}
