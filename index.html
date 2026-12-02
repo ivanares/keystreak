@@ -188,6 +188,19 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .set-row:first-of-type{border-top:0}
 .stepper{display:flex;align-items:center;gap:8px}
 .stepper b{min-width:54px;text-align:center;font-variant-numeric:tabular-nums}
+/* metronome */
+.met{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:grid;gap:10px}
+.met-main{display:flex;align-items:center;justify-content:center;gap:18px}
+.met-main .btn.icon{width:46px;height:46px;font-size:22px;border-radius:50%}
+.met-bpm{text-align:center;min-width:120px}
+.met-bpm b{display:block;font-family:Fraunces,Georgia,serif;font-size:46px;line-height:1;font-variant-numeric:tabular-nums}
+.met-bpm span{font-size:12px;color:var(--muted)}
+.met-dots{display:flex;gap:7px;align-items:center}
+.met-dots i{width:12px;height:12px;border-radius:50%;background:var(--surface2);transition:transform .06s,background .06s}
+.met-dots i.acc{box-shadow:inset 0 0 0 2px var(--accent)}
+.met-dots i.on{background:var(--accent);transform:scale(1.4)}
+input[type=range]{padding:0;height:28px;background:none;border:0;accent-color:var(--accent)}
+input[type=range]:focus{outline:none}
 .sync-ind{color:var(--good)}
 .sync-ind[data-state=syncing]{color:var(--muted);animation:pulse 1s infinite}
 .sync-ind[data-state=error]{color:var(--danger)}
@@ -238,7 +251,7 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto'};
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null}; }
 function load(){
@@ -579,7 +592,7 @@ function sessionRow(s, showDate){
     <div class="b">
       ${showDate ? `<div class="small muted">${niceDate(s.date)}</div>` : ''}
       ${s.start ? `<div class="tiny muted">${new Date(s.start).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>` : ''}
-      ${(s.focus||[]).length ? `<div class="tags">${s.focus.map(f=>`<span class="tag">${esc(f)}</span>`).join('')}</div>` : ''}
+      ${(s.focus||[]).length || s.bpm ? `<div class="tags">${(s.focus||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join('')}${s.bpm ? `<span class="tag">♩ = ${s.bpm}</span>` : ''}</div>` : ''}
       ${(s.pieces||[]).length ? `<div class="small">${s.pieces.map(esc).join(' · ')}</div>` : ''}
       ${s.rating ? `<div class="stars-s">${'★'.repeat(s.rating)}${'☆'.repeat(5-s.rating)}</div>` : ''}
       ${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ''}
@@ -643,6 +656,7 @@ VIEWS.today = () => {
           </div>
           <div style="flex:1;min-width:0">${timer}</div>
         </div>
+        ${metronomeHTML()}
         <div class="nudge small" style="margin-top:14px">${nudge(c)}</div>
       </div>
       <div class="card">
@@ -901,6 +915,7 @@ function logSheet(sess){
       <label class="f">Pieces / exercises <input id="f-pieces" list="piece-list" value="${esc((sess.pieces||[]).join(', '))}" placeholder="e.g. Für Elise, Hanon 1"></label>
       <datalist id="piece-list">${pieces.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
       <div><div class="lbl">How did it feel?</div><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button class="${i<=(sess.rating||0)?'on':''}" data-act="star" data-v="${i}" aria-label="${i} stars">★</button>`).join('')}</div></div>
+      <label class="f">Tempo reached (BPM) <input id="f-bpm" type="number" inputmode="numeric" min="20" max="300" value="${sess.bpm||''}" placeholder="Optional, e.g. 92"></label>
       <label class="f">Notes <textarea id="f-note" placeholder="What clicked? What needs work next time?">${esc(sess.note||'')}</textarea></label>
       <button class="btn primary big" data-act="saveSession">Save</button>
       ${isNew?'':`<button class="btn danger ghost" data-act="delSession">${icon('trash')} Delete session</button>`}
@@ -953,6 +968,7 @@ function celebrate(before){
 /* ============ timer ============ */
 let wakeLock = null;
 async function keepAwake(on){
+  if (!on && (MET.playing || S.timer)) return; // something still needs the screen on
   try {
     if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
     else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
@@ -967,15 +983,114 @@ setInterval(() => {
   }
 }, 500);
 
+/* ============ metronome ============ */
+// Clicks are scheduled ahead on the Web Audio clock (look-ahead scheduler), so timing stays steady
+// even if the page is busy; the setInterval only tops up the queue.
+const MET = {ctx:null, playing:false, next:0, beat:0, iv:null, queue:[], taps:[]};
+const TEMPO_NAMES = [[40,'Grave'],[60,'Largo'],[66,'Larghetto'],[76,'Adagio'],[108,'Andante'],[120,'Moderato'],[156,'Allegro'],[176,'Vivace'],[200,'Presto'],[999,'Prestissimo']];
+const tempoName = b => TEMPO_NAMES.find(([lim]) => b < lim)[1];
+
+function metClick(time, accent){
+  const c = MET.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(accent ? 1760 : 1100, time);
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(accent ? 0.9 : 0.55, time + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
+  o.connect(g); g.connect(MET.ctx.destination);
+  o.start(time); o.stop(time + 0.06);
+}
+function metSchedule(){
+  const c = MET.ctx, beats = S.settings.metBeats;
+  if (MET.next < c.currentTime - 0.05) { MET.next = c.currentTime + 0.05; MET.queue = []; } // after the tab was asleep: don't burst
+  while (MET.next < c.currentTime + 0.12) {
+    const b = MET.beat % beats;
+    metClick(MET.next, beats > 1 && b === 0);
+    MET.queue.push({t: MET.next, b});
+    MET.next += 60 / S.settings.metBpm;
+    MET.beat++;
+  }
+}
+function metStart(){
+  if (MET.playing) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){} // play even with the iPhone silent switch on
+  if (!MET.ctx) MET.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (MET.ctx.state === 'suspended') MET.ctx.resume();
+  MET.playing = true; MET.beat = 0; MET.queue = []; MET.next = MET.ctx.currentTime + 0.08;
+  metSchedule(); MET.iv = setInterval(metSchedule, 25);
+  keepAwake(true); noteTempo(); metUI(); requestAnimationFrame(metDraw);
+}
+function metStop(){
+  if (!MET.playing) return;
+  MET.playing = false; clearInterval(MET.iv); MET.queue = [];
+  metUI(); keepAwake(false);
+}
+function metDraw(){
+  if (!MET.playing) return;
+  const now = MET.ctx.currentTime; let cur = null;
+  while (MET.queue.length && MET.queue[0].t <= now) cur = MET.queue.shift();
+  if (cur) document.querySelectorAll('#metDots i').forEach((d,i) => d.classList.toggle('on', i === cur.b));
+  requestAnimationFrame(metDraw);
+}
+// Remember the tempo used during a timed session so it lands on the logged session.
+function noteTempo(){ if (S.timer && MET.playing && S.timer.bpm !== S.settings.metBpm) { S.timer.bpm = S.settings.metBpm; saveLocal(); } }
+function setBpm(v, commit){
+  S.settings.metBpm = Math.max(30, Math.min(250, Math.round(v)));
+  noteTempo(); metUI();
+  if (commit) { S.settingsUpdated = Date.now(); save(); }
+}
+function metUI(){ // update in place, no full render (keeps the slider under your finger)
+  const s = S.settings, btn = document.getElementById('metBtn');
+  if (btn) { btn.innerHTML = MET.playing ? `${icon('stop')} Stop` : `${icon('play')} Play`; btn.classList.toggle('primary', MET.playing); }
+  const b = document.getElementById('metBpm'); if (b) b.textContent = s.metBpm;
+  const n = document.getElementById('metName'); if (n) n.textContent = tempoName(s.metBpm);
+  const r = document.getElementById('metRange'); if (r && +r.value !== s.metBpm) r.value = s.metBpm;
+  if (!MET.playing) document.querySelectorAll('#metDots i').forEach(d => d.classList.remove('on'));
+}
+function metronomeHTML(){
+  const s = S.settings, beats = s.metBeats;
+  return `<div class="met">
+    <div class="row between">
+      <div class="lbl" style="margin:0">Metronome</div>
+      <div class="met-dots" id="metDots">${Array.from({length:beats}, (_,i) => `<i class="${i===0 && beats>1 ? 'acc' : ''}"></i>`).join('')}</div>
+    </div>
+    <div class="met-main">
+      <button class="btn icon" data-act="bpm" data-d="-1" aria-label="Slower">−</button>
+      <div class="met-bpm"><b id="metBpm">${s.metBpm}</b><span><span id="metName">${tempoName(s.metBpm)}</span> · BPM</span></div>
+      <button class="btn icon" data-act="bpm" data-d="1" aria-label="Faster">+</button>
+    </div>
+    <input type="range" id="metRange" min="30" max="250" value="${s.metBpm}" aria-label="Tempo">
+    <div class="row between wrap" style="gap:8px">
+      <div class="row" style="gap:6px"><span class="tiny muted">Beats</span>
+        <div class="seg">${[1,2,3,4,6].map(n => `<button class="${beats===n?'on':''}" data-act="metBeats" data-v="${n}" style="padding:8px 11px">${n}</button>`).join('')}</div></div>
+      <div class="row" style="gap:8px">
+        <button class="btn" data-act="tap">Tap</button>
+        <button class="btn ${MET.playing?'primary':''}" id="metBtn" data-act="metToggle">${MET.playing ? icon('stop')+' Stop' : icon('play')+' Play'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 /* ============ actions ============ */
 const ACT = {
   tab: el => { tab = el.dataset.tab; render(true); },
-  timerStart: () => { S.timer = {start: Date.now()}; save(); keepAwake(true); render(); },
-  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; save(); keepAwake(false); render(); } },
+  timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; save(); keepAwake(true); render(); },
+  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
-    const start = S.timer.start, mins = Math.max(1, Math.round((Date.now()-start)/60000));
-    S.timer = null; save(); keepAwake(false); render();
-    logSheet(newSession(key(new Date(start)), mins, start));
+    const start = S.timer.start, bpm = S.timer.bpm || null, mins = Math.max(1, Math.round((Date.now()-start)/60000));
+    S.timer = null; save(); metStop(); keepAwake(false); render();
+    const sess = newSession(key(new Date(start)), mins, start);
+    sess.bpm = bpm;
+    logSheet(sess);
+  },
+  metToggle: () => MET.playing ? metStop() : metStart(),
+  bpm: el => setBpm(S.settings.metBpm + +el.dataset.d, true),
+  metBeats: el => { S.settings.metBeats = +el.dataset.v; MET.beat = 0; S.settingsUpdated = Date.now(); save(); render(); },
+  tap: () => {
+    const t = performance.now();
+    if (MET.taps.length && t - MET.taps[MET.taps.length-1] > 2000) MET.taps = []; // long pause = start over
+    MET.taps.push(t); if (MET.taps.length > 6) MET.taps.shift();
+    if (MET.taps.length >= 2) setBpm(60000 / ((t - MET.taps[0]) / (MET.taps.length - 1)), true);
   },
   logNew: el => {
     const k = el.dataset.k;
@@ -997,6 +1112,8 @@ const ACT = {
       focus: [...document.querySelectorAll('#f-focus .chip.on')].map(b=>b.dataset.v),
       pieces: document.getElementById('f-pieces').value.split(',').map(x=>x.trim()).filter(Boolean),
       note: document.getElementById('f-note').value.trim()};
+    const bv = Math.round(+document.getElementById('f-bpm').value);
+    s.bpm = bv >= 20 && bv <= 300 ? bv : null;
     if (s.start && key(new Date(s.start)) !== date) s.start = null;
     s.updated = Date.now();
     const i = S.sessions.findIndex(x=>x.id===s.id);
@@ -1091,6 +1208,8 @@ document.getElementById('importFile').addEventListener('change', async e => {
   } catch(err) { toast('That file isn’t a Keystreak backup'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('input', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, false); });
+document.addEventListener('change', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); if (S.timer) keepAwake(true); syncNow(); } });
 window.addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 5*60*1000);
