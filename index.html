@@ -262,6 +262,10 @@ body.pm-open .tabbar{display:none}
   .pm-side{margin-top:0}
 }
 /* trainer */
+.tr-challenge{display:flex;gap:14px;align-items:center;text-align:left;width:100%;background:linear-gradient(135deg,color-mix(in srgb,var(--accent2) 22%,var(--surface)),var(--surface));border:1px solid var(--line);border-radius:18px;padding:14px 16px;color:var(--text);font:inherit;cursor:pointer}
+.tr-challenge b{display:block;font-size:16px;margin-top:2px}
+.tr-challenge.done{background:color-mix(in srgb,var(--good) 14%,var(--surface))}
+.tr-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .tr .tr-inner{max-width:1000px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .tr-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:stretch}
 .tr-full{grid-column:1/-1}
@@ -790,6 +794,7 @@ const ACH = [
   {id:'target', ic:'🎯', t:'Up to speed', d:'Reach a piece’s target tempo', ok:a=>a.atTarget},
   {id:'scale90', ic:'🎼', t:'Even hands', d:'Score 90%+ evenness on a scale', ok:a=>a.scale90},
   {id:'read30', ic:'👀', t:'Sharp eyes', d:'Read 30 notes in one round', ok:a=>a.read30},
+  {id:'chord10', ic:'🎹', t:'Chord master', d:'10/10 in chord builder', ok:a=>a.chord10},
   {id:'ear10', ic:'👂', t:'Golden ears', d:'10/10 in ear training', ok:a=>a.ear10},
   {id:'routine10', ic:'🧭', t:'Creature of habit', d:'Finish 10 guided routines', ok:a=>a.routines>=10},
 ];
@@ -813,7 +818,7 @@ function compute(){
   const plist = pieceList();
   const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect,
     ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target), routines: S.sessions.filter(s => s.routine).length,
-    scale90: S.drills.some(x => x.type === 'scale' && x.even >= 90), read30: S.drills.some(x => x.type === 'read' && x.score >= 30), ear10: S.drills.some(x => x.type === 'ear' && x.score >= 10)};
+    scale90: S.drills.some(x => x.type === 'scale' && x.even >= 90), read30: S.drills.some(x => x.type === 'read' && x.score >= 30), chord10: S.drills.some(x => x.type === 'chord' && x.score >= 10), ear10: S.drills.some(x => x.type === 'ear' && x.score >= 10)};
   const unlocked = ACH.filter(x => x.ok(a)).map(x => x.id);
   return {day, st, total, lvl:levelInfo(total), unlocked};
 }
@@ -1229,7 +1234,11 @@ function midiMsg(e){
     MIDI.heard = {n, v, ch: (st & 0x0f) + 1, port: (e.target && e.target.name) || (e.currentTarget && e.currentTarget.name) || '', t: Date.now()};
     const hd = document.getElementById('midiHeard'); if (hd) hd.innerHTML = heardText();
   }
-  if (TR.open) { if (type === 0x90 && v > 0) trNote(n, v, perfT); return; }
+  if (TR.open) {
+    if (type === 0x90 && v > 0) { TR.held.add(n); trNote(n, v, perfT); }
+    else if (type === 0x80 || (type === 0x90 && v === 0)) trOff(n);
+    return;
+  }
   if (type === 0x90 && v > 0) midiNote(epoch, n, v, perfT);
   else if (type === 0x80 || (type === 0x90 && v === 0)) { if (S.timer) recPush(epoch, 0, n, 0); }
   else if (type === 0xB0 && n === 64) { if (S.timer) recPush(epoch, 2, 64, v); }
@@ -1571,7 +1580,7 @@ function insightsCard(){ // last 30 days, on the Stats tab
 /* ============ trainer: scale checker + keyboard games ============ */
 // Opens full screen from Today → Train. While open, piano notes go to the drill (no auto-session).
 // Results are saved in S.drills (synced). Time spent drilling is logged as practice when you leave.
-const TR = {open:false, screen:'home', d:null, first:0, last:0, used:new Set(), oct:1, clef:'treble'};
+const TR = {open:false, screen:'home', d:null, first:0, last:0, used:new Set(), oct:1, clef:'treble', chordLevel:'major & minor', keyLevel:'major', held:new Set(), tap:false};
 const SCALES = {'major':[2,2,1,2,2,2,1], 'natural minor':[2,1,2,2,1,2,2], 'harmonic minor':[2,1,2,2,1,3,1], 'chromatic':Array(12).fill(1)};
 const INTERVALS = ['unison','minor 2nd','major 2nd','minor 3rd','major 3rd','perfect 4th','tritone','perfect 5th','minor 6th','major 6th','minor 7th','major 7th','octave'];
 const isBlackKey = n => [1,3,6,8,10].includes(((n % 12) + 12) % 12);
@@ -1580,7 +1589,7 @@ const dstep = n => Math.floor(n / 12) * 7 + NAT_STEP[n % 12]; // diatonic positi
 const naturals = (lo, hi) => { const a = []; for (let n = lo; n <= hi; n++) if (!isBlackKey(n)) a.push(n); return a; };
 const READ_RANGE = {treble: [60, 81], bass: [40, 60]};      // C4–A5, E2–C4
 const KBD_RANGE = {treble: [60, 83], bass: [36, 60], ear: [48, 83]};
-const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training'};
+const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training', chord:'Theory', chordear:'Ear training', interval:'Theory', keysig:'Theory'};
 const rnd = n => Math.floor(Math.random() * n);
 const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
 
@@ -1661,9 +1670,11 @@ function trNote(n, v, perfT){
   if (d.type === 'scale') scaleNote(d, n, v, perfT);
   else if (d.type === 'read') readNote(d, n, perfT);
   else if (d.type === 'ear') earNote(d, n);
+  else if (d.type === 'chord') chordNoteIn(d, n);
+  else if (d.type === 'interval') intervalNoteIn(d, n);
   trRender();
 }
-function trKeyTap(n){ synthNote(n, 80, 0, 0.5); trNote(n, 80, performance.now()); }
+function trKeyTap(n){ synthNote(n, 80, 0, 0.5); TR.tap = true; try { trNote(n, 80, performance.now()); } finally { TR.tap = false; } }
 
 // ---- scale checker ----
 function scaleSeq(tonic, mode, oct){
@@ -1771,7 +1782,7 @@ function trHeader(title, back){
 const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
 const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
-const drillLabel = x => x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
+const drillLabel = x => GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
 const drillScore = x => x.type === 'scale' ? `${x.score}%` : x.type === 'read' ? `${x.score} notes` : `${x.score}/${x.total}`;
 const bestLine = (cur, prev, fmt) => prev ? (cur > prev.score ? `🎉 New best (was ${fmt(prev)})` : `Your best: ${fmt(prev)}`) : 'Your first try';
 function trainerHTML(){
@@ -1783,10 +1794,12 @@ function trainerHTML(){
     body = trHeader('🎯 Train') + `
       <div class="small muted">${st.n ? `🔥 ${st.n}-day training streak${st.today ? ' · done today ✓' : ' · train today to keep it'}` : 'Short drills that sharpen one skill at a time.'}</div>
       ${hasPiano() ? '' : `<div class="nudge small">No piano connected: the games work with the on-screen keyboard. The scale checker needs a MIDI piano (Settings → Digital piano).</div>`}
+      ${challengeCard()}
       <div class="tr-cards">
         <button class="tr-card" data-act="trSetup" data-v="scale"><span class="tr-ic">🎼</span><b>Scale checker</b><span>Play a scale up and down. Get scored on evenness, dynamics and accuracy, and find your slowest spot.</span>${bs ? `<em>Best ${bs.score}% · ${esc(scaleName(bs))}</em>` : '<em>Needs your piano</em>'}</button>
         <button class="tr-card" data-act="trSetup" data-v="read"><span class="tr-ic">🎵</span><b>Note reading</b><span>A note appears on the staff: play it. As many as you can in 60 seconds.</span>${br ? `<em>Best ${br.score} notes</em>` : '<em>60-second rounds</em>'}</button>
         <button class="tr-card" data-act="trSetup" data-v="ear"><span class="tr-ic">👂</span><b>Ear training</b><span>Hear two notes, play back the second one. 10 intervals per round.</span>${be ? `<em>Best ${be.score}/${be.total}</em>` : '<em>10 intervals</em>'}</button>
+        ${gameCards()}
       </div>
       ${recent.length ? `<div class="card pm-card"><div class="lbl">Recent results</div>${recent.map(x => `<div class="tr-rec"><span>${drillLabel(x)}</span><span class="muted tiny">${ago(x.ts)}</span><b>${drillScore(x)}</b></div>`).join('')}</div>` : ''}
       <div class="tiny muted">Time spent here counts as practice when you close the trainer.</div>`;
@@ -1913,6 +1926,7 @@ function trainerHTML(){
       <div class="card pm-card tr-center"><button class="btn primary big" data-act="trStart" data-v="ear">Play again</button></div>
     </div>`;
   }
+  if (!body) body = gamesHTML(sc, d);
   return `<div class="pm tr" role="dialog" aria-modal="true" aria-label="Trainer"><div class="tr-inner">${body}</div></div>`;
 }
 const TR_ACT = {
@@ -1935,7 +1949,7 @@ const TR_ACT = {
       readNext(d); trGo('read', d);
     } else if (t === 'ear') {
       const d = {type:'ear', round: 0, total: 10, score: 0}; earNext(d); trGo('ear', d);
-    }
+    } else if (GAME_INFO[t]) gameStart(t);
   },
   trKey: () => {},
   noteNames: el => { S.settings.noteNames = el.dataset.v; S.settingsUpdated = Date.now(); save(); render(); }, // handled on pointerdown for instant response
@@ -2060,6 +2074,215 @@ async function learnBacklog(){ // e.g. sessions tagged before recognition existe
   }
   return n;
 }
+
+/* ============ more games: chords, chord ear, intervals by name, key signatures ============ */
+// Spelled note names (letter + accidental), so chords and keys read correctly: Mi major = Mi Sol♯ Si, not La♭.
+const LETTERS = ['C','D','E','F','G','A','B'], SOLF = ['Do','Re','Mi','Fa','Sol','La','Si'], LET_PC = [0,2,4,5,7,9,11];
+const ACC_SIGN = {'-2':'𝄫', '-1':'♭', '0':'', '1':'♯', '2':'𝄪'};
+const spellIn = (L, acc, st) => (st === 'solfege' ? SOLF : LETTERS)[L] + ACC_SIGN[acc];
+const spelled = ([L, acc], short) => spellIn(L, acc, nameStyle()) + (S.settings.noteBoth && !short ? ` (${spellIn(L, acc, otherStyle())})` : '');
+const spPc = ([L, acc]) => (LET_PC[L] + acc + 12) % 12;
+const CHORDS = {
+  maj:  {iv:[0,4,7],    sym:'',     name:'major'},
+  min:  {iv:[0,3,7],    sym:'m',    name:'minor'},
+  dim:  {iv:[0,3,6],    sym:'°',    name:'diminished'},
+  aug:  {iv:[0,4,8],    sym:'+',    name:'augmented'},
+  dom7: {iv:[0,4,7,10], sym:'7',    name:'dominant 7th'},
+  maj7: {iv:[0,4,7,11], sym:'maj7', name:'major 7th'},
+  min7: {iv:[0,3,7,10], sym:'m7',   name:'minor 7th'},
+};
+const CHORD_LEVELS = {'major & minor': ['maj','min'], 'all triads': ['maj','min','dim','aug'], 'with 7ths': ['maj','min','dim','aug','dom7','maj7','min7']};
+const CHORD_ROOTS = [[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,-1],[2,-1],[5,-1],[3,1]]; // C D E F G A B, B♭ E♭ A♭ F♯
+function chordTones(root, q){ // stack thirds on every other letter, then fix the accidental
+  const rp = spPc(root);
+  return CHORDS[q].iv.map((s, i) => { const l = (root[0] + 2 * i) % 7, want = (rp + s) % 12; let a = ((want - LET_PC[l]) % 12 + 12) % 12; if (a > 6) a -= 12; return [l, a]; });
+}
+const chordSym = (root, q) => spelled(root, true) + CHORDS[q].sym;
+const chordWords = (root, q) => `${spelled(root)} ${CHORDS[q].name}`;
+const chordSpell = (root, q) => chordTones(root, q).map(t => spelled(t, true)).join(' – ');
+// keys: number of sharps (+) or flats (−); relative minor is a minor third down
+const KEYS = [[[0,0],0],[[4,0],1],[[1,0],2],[[5,0],3],[[2,0],4],[[6,0],5],[[3,1],6],[[0,1],7],[[3,0],-1],[[6,-1],-2],[[2,-1],-3],[[5,-1],-4],[[1,-1],-5],[[4,-1],-6],[[0,-1],-7]];
+const relMinor = ([L, acc]) => { const l = (L + 5) % 7, want = (spPc([L, acc]) + 9) % 12; let a = ((want - LET_PC[l]) % 12 + 12) % 12; if (a > 6) a -= 12; return [l, a]; };
+const SHARP_STEPS = [8,5,9,6,3,7,4], FLAT_STEPS = [4,7,3,6,2,5,1]; // positions above E4 on the treble staff
+function keySigSVG(n){
+  const half = 9, bottom = 104, W = 280;
+  let s = `<svg class="staff" viewBox="0 0 ${W} 160" role="img" aria-label="Key signature with ${Math.abs(n)} ${n >= 0 ? 'sharps' : 'flats'}">`;
+  for (let i = 0; i < 5; i++) s += `<line x1="8" x2="${W-8}" y1="${bottom - i*2*half}" y2="${bottom - i*2*half}" stroke="var(--text)" stroke-width="1.5"/>`;
+  s += `<text x="14" y="${bottom + 14}" class="clef" style="font-size:86px">𝄞</text>`;
+  for (let i = 0; i < Math.abs(n); i++) {
+    const step = (n > 0 ? SHARP_STEPS : FLAT_STEPS)[i], y = bottom - step * half;
+    s += `<text x="${86 + i * 17}" y="${y + (n > 0 ? 8 : 5)}" style="font-size:${n > 0 ? 28 : 30}px;fill:var(--text);font-family:serif" text-anchor="middle">${n > 0 ? '♯' : '♭'}</text>`;
+  }
+  return s + '</svg>';
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+// ---- shared 10-round flow ----
+const GAME_NEXT = {
+  chord: d => { const qs = CHORD_LEVELS[d.level]; d.root = CHORD_ROOTS[rnd(CHORD_ROOTS.length)]; d.q = qs[rnd(qs.length)]; d.pcs = new Set(chordTones(d.root, d.q).map(spPc)); d.sel = new Set(); d.attempted = false; TR.held = new Set(); },
+  chordear: d => { const qs = CHORD_LEVELS[d.level]; d.q = qs[rnd(qs.length)]; d.base = 52 + rnd(10); d.choices = qs; chordPlay(d); },
+  interval: d => { const roots = naturals(60, 71); d.root = roots[rnd(roots.length)]; d.iv = 1 + rnd(12); d.target = d.root + d.iv; },
+  keysig: d => {
+    const k = KEYS[rnd(KEYS.length)], minor = d.level === 'major & minor' && Math.random() < 0.5;
+    d.n = k[1]; d.answer = minor ? `${spelled(relMinor(k[0]))} minor` : `${spelled(k[0])} major`;
+    const pool = KEYS.filter(x => x !== k).map(x => minor ? `${spelled(relMinor(x[0]))} minor` : `${spelled(x[0])} major`);
+    d.choices = shuffle([d.answer, ...shuffle(pool).slice(0, 3)]);
+  },
+};
+function roundNext(d){
+  if (d.round >= d.total) return gameFinish(d);
+  d.round++; d.tries = 0; d.state = 'answer'; d.msg = ''; d.picked = null;
+  GAME_NEXT[d.type](d);
+}
+function roundAnswer(d, ok, reveal){
+  if (d.state !== 'answer') return;
+  if (ok) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = '✓ ' + reveal; }
+  else { d.tries++; d.msg = d.tries >= 3 ? reveal : 'Not quite: try again'; if (d.tries >= 3) d.state = 'reveal'; }
+  if (d.state === 'reveal') setTimeout(() => { if (TR.d === d && !d.done) { roundNext(d); trRender(); } }, 1500);
+}
+function gameFinish(d){
+  d.done = true;
+  const prev = bestDrill(d.type, x => (x.level || '') === (d.level || ''));
+  trSave({type: d.type, score: d.score, total: d.total, level: d.level || ''});
+  trGo(d.type + '-result', {...d, prev});
+}
+function gameStart(type){
+  const d = {type, round: 0, total: 10, score: 0, level: type === 'chord' || type === 'chordear' ? TR.chordLevel : type === 'keysig' ? TR.keyLevel : ''};
+  roundNext(d); trGo(type, d);
+}
+
+// ---- chord builder: hold all the notes of the chord (any octave or inversion) ----
+function chordCheck(d, pcs){
+  if (setEq(pcs, d.pcs)) roundAnswer(d, true, `${chordSym(d.root, d.q)} = ${chordSpell(d.root, d.q)}`);
+  else if (pcs.size >= d.pcs.size && !d.attempted) { d.attempted = true; roundAnswer(d, false, `${chordSym(d.root, d.q)} is ${chordSpell(d.root, d.q)}`); trFlash(d, -1, false); }
+}
+function chordNoteIn(d, n){
+  if (TR.tap) { d.sel.has(n) ? d.sel.delete(n) : d.sel.add(n); return; } // on-screen: build it, then tap Check
+  chordCheck(d, new Set([...TR.held].map(x => x % 12)));
+}
+function trOff(n){
+  TR.held.delete(n);
+  const d = TR.d; if (d && d.type === 'chord' && TR.held.size === 0) d.attempted = false; // released: next attempt
+}
+// ---- chord ear ----
+function chordPlay(d){
+  const notes = CHORDS[d.q].iv.map(i => d.base + i);
+  notes.forEach(n => synthNote(n, 80, 0.05, 1.1));                 // together
+  notes.forEach((n, i) => synthNote(n, 75, 1.4 + i * 0.35, 0.5));   // then one by one
+}
+// ---- intervals by name ----
+function intervalNoteIn(d, n){
+  if (d.state !== 'answer') return;
+  if (n === d.target) roundAnswer(d, true, `${INTERVALS[d.iv]}: ${noteName(d.root, true)} → ${noteName(d.target, true)}`);
+  else if (n !== d.root) { roundAnswer(d, false, `It was ${noteName(d.target)}`); trFlash(d, n, false); }
+}
+
+// ---- today's challenge: a different game each day ----
+const CHALLENGES = [
+  ['chord', 'Play 8 of 10 chords right first time', x => x.score >= 8],
+  ['read', 'Read 20 notes in one round', x => x.score >= 20],
+  ['ear', 'Hear 7 of 10 intervals', x => x.score >= 7],
+  ['chordear', 'Name 8 of 10 chords by ear', x => x.score >= 8],
+  ['interval', 'Play 8 of 10 intervals by name', x => x.score >= 8],
+  ['keysig', 'Name 8 of 10 key signatures', x => x.score >= 8],
+  ['scale', 'Score 80% on any scale', x => x.score >= 80],
+];
+function todaysChallenge(){
+  const pool = CHALLENGES.filter(c => c[0] !== 'scale' || hasPiano()), k = key(today());
+  let hsh = 7; for (const ch of k) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+  const c = pool[hsh % pool.length];
+  return {type: c[0], text: c[1], done: S.drills.some(x => x.date === k && x.type === c[0] && c[2](x))};
+}
+const GAME_INFO = {
+  chord: ['🎹', 'Chord builder', 'A chord name appears: play it, in any octave or inversion.'],
+  chordear: ['🎧', 'Chord ear', 'Hear a chord and say what kind it is.'],
+  interval: ['📏', 'Intervals by name', 'Play the interval asked for, above the note shown.'],
+  keysig: ['🔑', 'Key signatures', 'See a key signature, pick the key.'],
+};
+function gameCards(){
+  return Object.entries(GAME_INFO).map(([t, [ic, name, txt]]) => {
+    const b = bestDrill(t);
+    return `<button class="tr-card" data-act="trSetup" data-v="${t}"><span class="tr-ic">${ic}</span><b>${name}</b><span>${txt}</span><em>${b ? `Best ${b.score}/${b.total}` : '10 rounds'}</em></button>`;
+  }).join('');
+}
+function challengeCard(){
+  const c = todaysChallenge(), info = GAME_INFO[c.type] || {scale:['🎼','Scale checker'], read:['🎵','Note reading'], ear:['👂','Ear training']}[c.type];
+  return `<button class="tr-challenge ${c.done ? 'done' : ''}" data-act="trSetup" data-v="${c.type}">
+    <span class="tr-ic">${c.done ? '✅' : '🎲'}</span>
+    <span><span class="tiny muted">TODAY’S CHALLENGE · ${info[1]}</span><b>${c.text}</b>${c.done ? '<span class="small">Done for today. Nice!</span>' : ''}</span></button>`;
+}
+
+// ---- screens ----
+const levelSeg = (levels, cur, act) => `<div class="seg" style="flex-wrap:wrap">${levels.map(l => `<button class="${cur === l ? 'on' : ''}" data-act="${act}" data-v="${l}">${l}</button>`).join('')}</div>`;
+function gameSetupHTML(t){
+  const [ic, name, txt] = GAME_INFO[t], b = bestDrill(t, x => (x.level || '') === (t === 'keysig' ? TR.keyLevel : t === 'interval' ? '' : TR.chordLevel));
+  const opts = t === 'chord' || t === 'chordear' ? `<div class="lbl">Chords</div>${levelSeg(Object.keys(CHORD_LEVELS), TR.chordLevel, 'trChordLevel')}`
+    : t === 'keysig' ? `<div class="lbl">Keys</div>${levelSeg(['major', 'major & minor'], TR.keyLevel, 'trKeyLevel')}` : '';
+  const how = {
+    chord: hasPiano() ? 'Hold all the notes of the chord together on your piano. Any octave and inversion count.' : 'Tap the notes on the keyboard, then Check. Any octave and inversion count.',
+    chordear: 'It plays the chord together, then note by note. 🔊 Turn your sound on.',
+    interval: `Play the note that is the interval above the one shown${hasPiano() ? ' on your piano' : ''}.`,
+    keysig: 'Sharps and flats at the start of the staff tell you the key. Pick the one that matches.',
+  }[t];
+  return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
+    <div class="card pm-card">${opts}<div class="small muted" style="margin-top:${opts ? 12 : 0}px">${txt} ${how}</div></div>
+    <div class="card pm-card tr-sum"><h3 style="margin:0 0 4px">10 rounds</h3><div class="small muted" style="margin-bottom:14px">${b ? `Your best: ${b.score}/${b.total}` : '3 tries each; first-try answers score.'}</div>
+      <button class="btn primary big" data-act="trStart" data-v="${t}">Start</button></div></div>`;
+}
+function gamePlayHTML(d){
+  const [ic, name] = GAME_INFO[d.type], top = `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
+  const msg = d.msg ? `<div class="small" style="margin-top:8px;font-weight:600">${esc(d.msg)}</div>` : '';
+  let main = '', side = '', keys = '';
+  if (d.type === 'chord') {
+    const reveal = d.state === 'reveal' ? Object.fromEntries(chordTones(d.root, d.q).map(t => { let n = 60 + spPc(t); if (n < 60 + spPc(d.root)) n += 12; return [n, 'ok']; })) : {};
+    const marks = {...Object.fromEntries([...d.sel].map(n => [n, 'target'])), ...reveal};
+    main = `${top}<div class="tr-big" style="margin-top:6px">${esc(chordSym(d.root, d.q))}</div><div class="small muted">${esc(chordWords(d.root, d.q))}</div>${msg}`;
+    side = hasPiano() ? `<div class="small muted">Hold the chord on your piano</div>` : `<div class="row" style="gap:8px"><button class="btn primary" data-act="trChordCheck" ${d.state !== 'answer' ? 'disabled' : ''}>Check</button><button class="btn ghost" data-act="trChordClear">Clear</button></div>`;
+    keys = pianoKeys(60, 83, marks);
+  } else if (d.type === 'chordear') {
+    main = `${top}<div class="tr-msg">${d.state === 'reveal' ? esc(d.msg) : 'What kind of chord is it?'}</div>${d.state === 'answer' && d.tries ? msg : ''}`;
+    side = `<div class="chips compact" style="justify-content:center">${d.choices.map(q => `<button class="chip ${d.state === 'reveal' && q === d.q ? 'on' : ''}" data-act="trPick" data-v="${q}" ${d.state !== 'answer' ? 'disabled' : ''}>${CHORDS[q].name}</button>`).join('')}</div>
+      <button class="btn" style="margin-top:10px" data-act="trChordReplay">🔊 Play again</button>`;
+  } else if (d.type === 'interval') {
+    let lo = d.root - 2, hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++;
+    main = `${top}<div class="tr-msg">Play a <b>${INTERVALS[d.iv]}</b> above <b>${noteName(d.root)}</b></div>${msg}`;
+    side = `<div class="small muted">${hasPiano() ? 'Play it on your piano' : 'Tap it on the keyboard'}</div>`;
+    keys = pianoKeys(lo, hi, {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)});
+  } else if (d.type === 'keysig') {
+    main = `${top}${keySigSVG(d.n)}${msg}`;
+    side = `<div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>`;
+  }
+  return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
+    <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${main}</div>
+    <div class="card pm-card tr-center">${side}</div>
+    ${keys ? `<div class="tr-full">${keys}</div>` : ''}</div>`;
+}
+function gameResultHTML(d){
+  const [ic, name] = GAME_INFO[d.type];
+  return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
+    <div class="card pm-card tr-center"><div class="tr-big">${d.score}<small> / ${d.total}</small></div><div class="small muted">${bestLine(d.score, d.prev, p => `${p.score}/${p.total}`)}${d.level ? ` · ${esc(d.level)}` : ''}</div></div>
+    <div class="card pm-card tr-center"><button class="btn primary big" data-act="trStart" data-v="${d.type}">Play again</button></div></div>`;
+}
+function gamesHTML(sc, d){
+  const [t, part] = sc.split('-');
+  if (!GAME_INFO[t]) return '';
+  return part === 'setup' ? gameSetupHTML(t) : part === 'result' ? gameResultHTML(d) : gamePlayHTML(d);
+}
+const GAME_ACT = {
+  trChordLevel: el => { TR.chordLevel = el.dataset.v; trRender(); },
+  trKeyLevel: el => { TR.keyLevel = el.dataset.v; trRender(); },
+  trChordCheck: () => { const d = TR.d; if (d && d.type === 'chord' && d.state === 'answer') { d.attempted = false; chordCheck(d, new Set([...d.sel].map(n => n % 12))); if (d.state === 'answer') d.sel = new Set(); trRender(); } },
+  trChordClear: () => { if (TR.d) { TR.d.sel = new Set(); trRender(); } },
+  trChordReplay: () => TR.d && chordPlay(TR.d),
+  trPick: el => {
+    const d = TR.d; if (!d || d.state !== 'answer') return;
+    TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
+    if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`);
+    else if (d.type === 'keysig') roundAnswer(d, el.dataset.v === d.answer, `It’s ${d.answer} (${Math.abs(d.n)} ${d.n >= 0 ? 'sharp' : 'flat'}${Math.abs(d.n) === 1 ? '' : 's'})`);
+    trRender();
+  },
+};
 
 /* ============ UI state ============ */
 let tab = 'today';
@@ -2859,7 +3082,7 @@ const ACT = {
   },
 };
 
-Object.assign(ACT, TR_ACT);
+Object.assign(ACT, TR_ACT, GAME_ACT);
 document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n); });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
