@@ -1,5 +1,5 @@
 // Offline support: network-first for the page, cache-first for everything else.
-const CACHE = 'keystreak-v14';
+const CACHE = 'keystreak-v16';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -17,7 +17,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   // Never cache sync traffic; only handle our own files and fonts.
-  if (url.origin !== location.origin && !url.hostname.endsWith('gstatic.com') && !url.hostname.endsWith('googleapis.com')) return;
+  // our own files, fonts, and the PDF viewer from cdnjs (so sheet music works offline); never GitHub API traffic
+  if (url.origin !== location.origin && !url.hostname.endsWith('gstatic.com') && !url.hostname.endsWith('fonts.googleapis.com') && url.hostname !== 'cdnjs.cloudflare.com') return;
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then(res => {

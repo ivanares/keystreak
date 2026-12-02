@@ -1,3 +1,6 @@
 .claude/
 node_modules/
 *.log
+test-scores/
+# scores and other PDFs never go in the public repo
+*.pdf
