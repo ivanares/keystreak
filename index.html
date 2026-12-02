@@ -195,6 +195,22 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .piece .pn{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pchip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:var(--pc);background:color-mix(in srgb,var(--pc) 16%,transparent);white-space:nowrap}
 .warn{color:var(--danger)}
+/* routines */
+.routines{margin-top:14px;display:grid;gap:8px}
+.rrow{display:flex;gap:6px;align-items:center}
+.rstart{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--text);font:inherit;cursor:pointer}
+.rstart b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rstart .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rplay{width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none}
+.rplay svg.i{width:14px;height:14px}
+.rblock{background:var(--surface2);border-radius:14px;padding:12px;display:grid;gap:10px}
+.rblock input,.rblock select{background:var(--surface)}
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rb-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-title{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:700;margin-top:8px;line-height:1.2}
+.rt-bar{display:flex;gap:3px;margin-top:10px}
+.rt-bar i{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;min-width:6px}
+.rt-bar b{display:block;height:100%;width:0;background:var(--accent);border-radius:4px}
 /* metronome */
 .met{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:grid;gap:10px}
 .met-main{display:flex;align-items:center;justify-content:center;gap:18px}
@@ -259,11 +275,12 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30'};
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 // pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
 // Sessions refer to pieces by name; a piece only gets a record once you set its status/target or add it yourself.
-function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null, pieces:[], push:{}}; }
+function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null, pieces:[], push:{}, routines:[]}; }
+// routines: [{id, name, blocks:[{minutes, focus, piece, bpm, label}], created, updated}]
 // push: {deviceId: {endpoint, keys, tz, device, updated}} — devices that want reminders (read by reminders/send.js)
 const pkey = name => String(name||'').trim().toLowerCase();
 function load(){
@@ -276,6 +293,7 @@ function load(){
       s.settingsUpdated = s.settingsUpdated || 0;
       s.pieces = s.pieces || [];
       s.push = s.push || {};
+      s.routines = s.routines || [];
       return s;
     }
   }catch(e){}
@@ -321,10 +339,14 @@ function mergeData(a, b){
   const push = {};
   for (const src of [a.push||{}, b.push||{}]) for (const [id,p] of Object.entries(src)) if (!push[id] || (p.updated||0) > (push[id].updated||0)) push[id] = p;
   for (const id of Object.keys(push)) if (deleted[id] && deleted[id] >= (push[id].updated||0)) delete push[id];
-  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, push: Object.fromEntries(Object.entries(push).sort())};
+  const rm = new Map();
+  for (const r of [...(a.routines||[]), ...(b.routines||[])]) { const cur = rm.get(r.id); if (!cur || (r.updated||0) > (cur.updated||0)) rm.set(r.id, r); }
+  const routines = [...rm.values()].filter(r => !(deleted[r.id] && deleted[r.id] >= (r.updated||0)))
+    .sort((x,y) => (x.created||0) - (y.created||0) || (x.id < y.id ? -1 : 1));
+  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, routines, push: Object.fromEntries(Object.entries(push).sort())};
 }
-const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push});
-const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}]);
+const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push, routines:S.routines});
+const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}, p.routines||[]]);
 
 async function gh(path, opt = {}){
   const r = await fetch('https://api.github.com' + path, {...opt, cache:'no-store', headers:{
@@ -570,6 +592,7 @@ const ACH = [
   {id:'ready1', ic:'🎤', t:'Ready to perform', d:'Get a piece performance-ready', ok:a=>a.ready>=1},
   {id:'ready5', ic:'📚', t:'Repertoire', d:'5 performance-ready pieces', ok:a=>a.ready>=5},
   {id:'target', ic:'🎯', t:'Up to speed', d:'Reach a piece’s target tempo', ok:a=>a.atTarget},
+  {id:'routine10', ic:'🧭', t:'Creature of habit', d:'Finish 10 guided routines', ok:a=>a.routines>=10},
 ];
 
 function compute(){
@@ -590,7 +613,7 @@ function compute(){
   for (const w in weeks) if (weeks[w] >= 7) perfect = true;
   const plist = pieceList();
   const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect,
-    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target)};
+    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target), routines: S.sessions.filter(s => s.routine).length};
   const unlocked = ACH.filter(x => x.ok(a)).map(x => x.id);
   return {day, st, total, lvl:levelInfo(total), unlocked};
 }
@@ -767,6 +790,222 @@ function addPieceSheet(){
   setTimeout(() => document.getElementById('np-name')?.focus(), 50);
 }
 
+/* ============ guided routines ============ */
+// A routine is a list of timed blocks. While it runs, S.timer.routine tracks the current block by
+// wall-clock time, so it survives the app being closed; blocks with a tempo drive the metronome.
+const blockTitle = b => b.piece || b.focus || 'Free play';
+const routineMins = r => r.blocks.reduce((a,b) => a + (+b.minutes||0), 0);
+let rDraft = null;
+
+function routineTemplates(){
+  const f = S.settings.focus, has = n => f.find(x => x.toLowerCase() === n.toLowerCase()) || '';
+  const act = pieceList().filter(p => p.status === 'learning' || p.status === 'polishing');
+  const p1 = act[0]?.name || '', p2 = act[1]?.name || '', rep = has('Repertoire');
+  const t = {
+    'Quick 15': [{focus:has('Scales'), minutes:5, bpm:80}, {piece:p1, focus:rep, minutes:10}],
+    'Balanced 30': [{focus:has('Scales'), minutes:5, bpm:80}, {focus:has('Technique'), minutes:7, bpm:72}, {piece:p1, focus:rep, minutes:13}, {focus:has('Sight-reading'), minutes:5}],
+    'Deep 45': [{focus:has('Scales'), minutes:5, bpm:84}, {focus:has('Technique'), minutes:10, bpm:76}, {piece:p1, focus:rep, minutes:15, label:'Slow and hands separate first'}, {piece:p2 || p1, focus:rep, minutes:10}, {focus:has('Improv') || has('Sight-reading'), minutes:5, label:'Just play for fun'}],
+  };
+  for (const k in t) t[k] = t[k].map(b => Object.fromEntries(Object.entries(b).filter(([,v]) => v !== '' && v != null)));
+  return t;
+}
+
+function setSheet(html){ // replace the open sheet's content without re-animating it
+  const sh = document.querySelector('#scrim .sheet');
+  if (sh) { const top = sh.scrollTop; sh.innerHTML = `<div class="grab"></div>${html}`; sh.scrollTop = top; }
+  else openSheet(html);
+}
+function routineEditor(r){
+  rDraft = JSON.parse(JSON.stringify(r || {id:uid(), name:'', blocks:[], created:Date.now()}));
+  openSheet(''); drawRoutineEditor();
+}
+function drawRoutineEditor(){
+  const r = rDraft, isNew = !S.routines.some(x => x.id === r.id);
+  const pieces = pieceList().filter(p => p.status !== 'shelved').map(p => p.name);
+  const opts = (list, cur) => `<option value="">—</option>` + [...new Set([...(cur ? [cur] : []), ...list])].map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const tpl = routineTemplates();
+  setSheet(`
+    <div class="row between" style="margin-bottom:14px"><h2>${isNew ? 'New routine' : 'Edit routine'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="stack">
+      <label class="f">Name <input data-rd="name" value="${esc(r.name)}" placeholder="e.g. Evening practice" autocomplete="off"></label>
+      ${!r.blocks.length ? `<div><div class="lbl">Start from a template</div><div class="chips">${Object.keys(tpl).map(k => `<button class="chip" data-act="rTpl" data-v="${k}">${k}</button>`).join('')}</div></div>` : ''}
+      <div class="lbl" style="margin-bottom:-4px">Blocks · ${routineMins(r)} min</div>
+      ${r.blocks.map((b,i) => `<div class="rblock">
+        <div class="row between" style="gap:6px"><b class="rb-title">${i+1}. ${esc(blockTitle(b))}</b>
+          <div class="row" style="gap:2px">
+            <button class="btn icon ghost" data-act="rbMove" data-i="${i}" data-d="-1" aria-label="Move up" ${i===0?'disabled':''}>↑</button>
+            <button class="btn icon ghost" data-act="rbMove" data-i="${i}" data-d="1" aria-label="Move down" ${i===r.blocks.length-1?'disabled':''}>↓</button>
+            <button class="btn icon ghost" data-act="rbDel" data-i="${i}" aria-label="Remove block">${icon('trash')}</button></div></div>
+        <div class="rgrid">
+          <label class="f">Minutes <input type="number" inputmode="numeric" min="1" max="120" data-rb="${i}" data-f="minutes" value="${b.minutes||''}"></label>
+          <label class="f">Tempo <input type="number" inputmode="numeric" min="30" max="250" data-rb="${i}" data-f="bpm" value="${b.bpm||''}" placeholder="none"></label>
+          <label class="f">Focus <select data-rb="${i}" data-f="focus">${opts(S.settings.focus, b.focus)}</select></label>
+          <label class="f">Piece <select data-rb="${i}" data-f="piece">${opts(pieces, b.piece)}</select></label>
+        </div>
+        <input data-rb="${i}" data-f="label" value="${esc(b.label||'')}" placeholder="Note for this block (optional), e.g. bars 20–40">
+      </div>`).join('')}
+      <button class="btn" data-act="rbAdd">${icon('plus')} Add block</button>
+      <div class="tiny muted">Blocks with a tempo start the metronome at that tempo. A chime tells you when to move on.</div>
+      <button class="btn primary big" data-act="rSave">Save routine</button>
+      ${isNew ? '' : `<button class="btn danger ghost" data-act="rDel">${icon('trash')} Delete routine</button>`}
+    </div>`);
+}
+
+function routinesHTML(){
+  const rs = S.routines;
+  return `<div class="routines">
+    <div class="row between"><div class="lbl" style="margin:0">Guided routines</div>
+      <button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="rNew">${icon('plus')} New</button></div>
+    ${rs.length ? rs.map(r => `<div class="rrow">
+        <button class="rstart" data-act="rtStart" data-id="${r.id}"><span class="rplay">${icon('play')}</span>
+          <span style="min-width:0"><b>${esc(r.name)}</b><span class="tiny muted" style="display:block">${r.blocks.map(b => esc(blockTitle(b))).join(' → ')}</span></span>
+          <span class="small muted" style="margin-left:auto;white-space:nowrap">${routineMins(r)} min</span></button>
+        <button class="btn icon ghost" data-act="rEdit" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">${icon('edit')}</button></div>`).join('')
+      : `<div class="small muted">Plan your session block by block (scales → technique → a piece) and let the app walk you through it. <a href="#" data-act="rNew">Create a routine</a></div>`}
+  </div>`;
+}
+
+function routineRunningHTML(){
+  const r = S.timer.routine, b = r.blocks[Math.min(r.idx, r.blocks.length-1)], next = r.blocks[r.idx+1];
+  return `<div class="row between" style="gap:8px"><span class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">${esc(r.name)} · ${r.idx+1}/${r.blocks.length}</span></span><span class="tiny muted">total <span id="timer">00:00</span></span></div>
+    <div class="rt-title">${esc(blockTitle(b))}${b.bpm ? ` <span class="tag">♩ ${b.bpm}</span>` : ''}</div>
+    ${b.label ? `<div class="small muted">${esc(b.label)}</div>` : ''}
+    <div class="timer" id="rtLeft" style="margin-top:6px">--:--</div>
+    <div class="rt-bar" id="rtBar">${r.blocks.map(x => `<i style="flex:${x.minutes}"><b></b></i>`).join('')}</div>
+    <div class="small muted" style="margin-top:6px">${next ? `Next: ${esc(blockTitle(next))} · ${next.minutes} min` : 'Last block'}</div>
+    <div class="row wrap" style="margin-top:12px;gap:8px">
+      <button class="btn" data-act="rtMore">+1 min</button>
+      <button class="btn" data-act="rtNext">${next ? 'Next ›' : 'Done ›'}</button>
+      <button class="btn primary" data-act="timerStop">${icon('stop')} Finish</button>
+      <button class="btn ghost" data-act="timerCancel">Discard</button>
+    </div>`;
+}
+
+function audioUnlock(){ // must run inside a tap so phones allow sound later
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
+  if (!MET.ctx) MET.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (MET.ctx.state === 'suspended') MET.ctx.resume();
+}
+function chime(final){
+  try {
+    const c = MET.ctx; if (!c) return;
+    const t = c.currentTime + 0.02, notes = final ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 987.77];
+    notes.forEach((f,i) => {
+      const o = c.createOscillator(), g = c.createGain(), st = t + i*0.14;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.5, st + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, st + 0.6);
+      o.connect(g); g.connect(c.destination); o.start(st); o.stop(st + 0.65);
+    });
+  } catch(e){}
+  try { navigator.vibrate?.(final ? [80,60,80,60,160] : [120]); } catch(e){}
+}
+function applyBlock(){ // tempo blocks start the metronome; others stop it if we started it
+  const r = S.timer.routine, b = r.blocks[r.idx]; if (!b) return;
+  if (b.bpm) { S.settings.metBpm = b.bpm; if (!MET.playing) { metStart(); r.autoMet = true; } else { noteTempo(); metUI(); } }
+  else if (MET.playing && r.autoMet) { metStop(); r.autoMet = false; }
+  saveLocal();
+}
+function routineEnd(r){ return r.blockStart + r.blocks[r.idx].minutes*60000 + (r.extra||0); }
+function routineTick(){
+  const r = S.timer?.routine; if (!r) return;
+  let moved = false;
+  while (r.idx < r.blocks.length && Date.now() >= routineEnd(r)) { r.blockStart = routineEnd(r); r.idx++; r.extra = 0; moved = true; }
+  if (moved) {
+    saveLocal();
+    const late = Date.now() - r.blockStart > 5000; // app was asleep: catch up quietly
+    if (r.idx >= r.blocks.length) return routineFinish(r.blockStart, !late);
+    if (!late) chime(false);
+    applyBlock(); if (tab === 'today') render();
+  }
+  const left = document.getElementById('rtLeft');
+  if (left) {
+    const ms = Math.max(0, routineEnd(r) - Date.now()), sec = Math.ceil(ms/1000);
+    left.textContent = `${pad(Math.floor(sec/60))}:${pad(sec%60)}`;
+    const cur = r.blocks[r.idx].minutes*60000 + (r.extra||0);
+    document.querySelectorAll('#rtBar b').forEach((el,i) => el.style.width = (i < r.idx ? 100 : i > r.idx ? 0 : Math.min(100, (Date.now()-r.blockStart)/cur*100)) + '%');
+  }
+}
+function routineFinish(endAt, sound){
+  if (sound) chime(true);
+  S.timer.endAt = endAt; saveLocal();
+  ACT.timerStop();
+}
+
+/* ============ digital piano (Web MIDI) ============ */
+// Works in Chrome/Edge on Android, Windows, Mac, ChromeOS. Not in Safari (iPhone/iPad).
+// Playing a note with no timer running starts an automatic session; a quiet spell ends and logs it.
+const MIDI_LS = 'keystreak.midi';
+const midiSupported = () => 'requestMIDIAccess' in navigator;
+const MIDI = {access:null, names:[], lastSave:0, err:''};
+async function midiConnect(fromTap){
+  try {
+    MIDI.access = await navigator.requestMIDIAccess();
+    MIDI.access.onstatechange = midiBind;
+    midiBind(); MIDI.err = '';
+    try { localStorage.setItem(MIDI_LS, '1'); } catch(e){}
+    if (fromTap) toast(MIDI.names.length ? `Connected: ${MIDI.names.join(', ')}` : 'MIDI is on. Plug in or switch on your piano.');
+  } catch(e) { MIDI.err = e.message; if (fromTap) toast('Couldn’t access MIDI: ' + e.message); }
+  if (tab === 'settings') render();
+}
+function midiDisconnect(){
+  if (MIDI.access) for (const inp of MIDI.access.inputs.values()) inp.onmidimessage = null;
+  MIDI.access = null; MIDI.names = [];
+  try { localStorage.removeItem(MIDI_LS); } catch(e){}
+  render();
+}
+function midiBind(){
+  if (!MIDI.access) return;
+  MIDI.names = [];
+  for (const inp of MIDI.access.inputs.values()) {
+    inp.onmidimessage = midiMsg;
+    if (inp.state === 'connected') MIDI.names.push(inp.name || 'MIDI device');
+  }
+  const st = document.getElementById('midiStatus'); if (st) st.textContent = midiStatusText();
+}
+const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length ? `Connected: ${MIDI.names.join(', ')}` : 'Waiting for a piano. Plug it in or switch it on.';
+function midiMsg(e){
+  const [st, , vel] = e.data;
+  if ((st & 0xf0) === 0x90 && vel > 0) midiNote(Date.now()); // note-on only
+}
+function midiNote(t){
+  if (!S.timer) {
+    if (!S.settings.midiAuto) return;
+    S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
+    keepAwake(true); saveLocal(); if (tab === 'today') render();
+    toast('🎹 Playing detected. Logging your practice.');
+  }
+  S.timer.notes = (S.timer.notes || 0) + 1; S.timer.lastNote = t;
+  if (t - MIDI.lastSave > 5000) { MIDI.lastSave = t; saveLocal(); }
+  const n = document.getElementById('midiNotes'); if (n) n.textContent = S.timer.notes.toLocaleString();
+}
+// Ends an automatic session after a quiet spell, timed to the last note, not to now.
+function midiIdleCheck(){
+  const T = S.timer; if (!T || !T.auto) return;
+  if (Date.now() - T.lastNote < S.settings.midiIdle * 60000) return;
+  const mins = Math.round((T.lastNote - T.start) / 60000);
+  S.timer = null; keepAwake(false);
+  if (mins < 1) { saveLocal(); return render(); } // just a few stray notes
+  const before = compute();
+  const s = newSession(key(new Date(T.start)), mins, T.start);
+  Object.assign(s, {focus: [], notes: T.notes, bpm: T.bpm || null, auto: true, updated: Date.now()});
+  S.sessions.push(s); sortSessions(S.sessions); save(); render();
+  toast(`🎹 Logged ${fmtMin(mins)} from your piano. Tap to add details.`, () => ACT.edit({dataset:{id: s.id}}));
+  celebrate(before);
+}
+const fmtNotes = n => n >= 10000 ? `${Math.round(n/1000)}k` : n >= 1000 ? `${(n/1000).toFixed(1).replace(/\.0$/,'')}k` : String(n);
+function midiCard(){
+  const s = S.settings;
+  if (!midiSupported()) return `<div class="card span2"><h3>Digital piano (MIDI)</h3><div class="small muted">This browser can’t talk to MIDI devices. Auto-logging works in <b>Chrome or Edge on Android, Windows, Mac or ChromeOS</b>, but not on iPhone or iPad. Tip: an Android tablet or laptop with Chrome next to the piano does the job.</div></div>`;
+  return `<div class="card span2"><h3>Digital piano (MIDI)</h3>
+    <div class="small" style="margin-bottom:6px"><b id="midiStatus">${esc(midiStatusText())}</b></div>
+    <div class="small muted" style="margin-bottom:10px">Connect your piano with a USB cable (or Bluetooth MIDI). When you start playing, Keystreak starts a session on its own, and logs it after a quiet spell.</div>
+    <div class="row wrap">${MIDI.access ? `<button class="btn ghost" data-act="midiOff">Disconnect</button>` : `<button class="btn primary" data-act="midiOn">Connect piano</button>`}</div>
+    <div class="set-row" style="margin-top:8px"><div><b>Log automatically when I play</b><div class="small muted">Off: notes are only counted during the timer</div></div><input type="checkbox" data-set="midiAuto" ${s.midiAuto ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>
+    <div class="set-row"><div><b>End after silence of</b><div class="small muted">Then the session is logged</div></div><div class="stepper"><button class="btn icon" data-act="step" data-k="midiIdle" data-d="-1">−</button><b>${s.midiIdle} min</b><button class="btn icon" data-act="step" data-k="midiIdle" data-d="1">+</button></div></div>
+    <div class="tiny muted" style="margin-top:8px">Keep Keystreak open on screen while you play; phones pause apps in the background.</div>
+  </div>`;
+}
+
 /* ============ UI state ============ */
 let tab = 'today';
 let calMonth = new Date(today().getFullYear(), today().getMonth(), 1);
@@ -809,7 +1048,7 @@ function sessionRow(s, showDate){
     <div class="b">
       ${showDate ? `<div class="small muted">${niceDate(s.date)}</div>` : ''}
       ${s.start ? `<div class="tiny muted">${new Date(s.start).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>` : ''}
-      ${(s.focus||[]).length || s.bpm ? `<div class="tags">${(s.focus||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join('')}${s.bpm ? `<span class="tag">♩ = ${s.bpm}</span>` : ''}</div>` : ''}
+      ${(s.focus||[]).length || s.bpm || s.routine || s.notes ? `<div class="tags">${s.notes ? `<span class="tag">🎹 ${fmtNotes(s.notes)} notes</span>` : ''}${s.routine ? `<span class="tag">▶ ${esc(s.routine)}</span>` : ''}${(s.focus||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join('')}${s.bpm ? `<span class="tag">♩ = ${s.bpm}</span>` : ''}</div>` : ''}
       ${(s.pieces||[]).length ? `<div class="small">${s.pieces.map(esc).join(' · ')}</div>` : ''}
       ${s.rating ? `<div class="stars-s">${'★'.repeat(s.rating)}${'☆'.repeat(5-s.rating)}</div>` : ''}
       ${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ''}
@@ -837,7 +1076,16 @@ VIEWS.today = () => {
   const shields = Array.from({length:S.settings.rest}, (_,i) => `<span style="color:${i < c.st.shieldsLeft ? 'var(--accent2)' : 'var(--line)'}">${icon('shield')}</span>`).join('');
   const todays = S.sessions.filter(s => s.date === tk).sort((a,b)=>(a.start||0)-(b.start||0));
   const L = c.lvl;
-  const timer = S.timer
+  const timer = S.timer?.routine ? routineRunningHTML()
+    : S.timer?.auto
+    ? `<div class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">🎹 Listening to your piano</span></div>
+       <div class="timer" id="timer">00:00</div>
+       <div class="small muted"><span id="midiNotes">${(S.timer.notes||0).toLocaleString()}</span> notes · logs itself after ${S.settings.midiIdle} min of silence</div>
+       <div class="row wrap" style="margin-top:12px">
+         <button class="btn primary" data-act="timerStop">${icon('stop')} Finish now</button>
+         <button class="btn ghost" data-act="timerCancel">Discard</button>
+       </div>`
+    : S.timer
     ? `<div class="row" style="gap:8px"><span class="pulse"></span><span class="small muted">Practicing…</span></div>
        <div class="timer" id="timer">00:00</div>
        <div class="row wrap" style="margin-top:12px">
@@ -873,6 +1121,7 @@ VIEWS.today = () => {
           </div>
           <div style="flex:1;min-width:0">${timer}</div>
         </div>
+        ${S.timer ? '' : routinesHTML()}
         ${metronomeHTML()}
         <div class="nudge small" style="margin-top:14px">${nudge(c)}</div>
       </div>
@@ -1056,6 +1305,7 @@ VIEWS.wrap = () => {
       <div>${topFocus?`Most time went to <b>${esc(topFocus[0])}</b> (${fmtMin(topFocus[1])}).`:''}
       ${topPiece?` Your most-played piece was <b>${esc(topPiece[0])}</b>.`:''}
       ${readyIn.length?` 🎤 Performance-ready: <b>${readyIn.map(esc).join(', ')}</b>.`:''}
+      ${(() => { const n = p.list.reduce((a,x)=>a+(x.notes||0),0); return n ? ` 🎹 You played <b>${n.toLocaleString()}</b> notes on your piano.` : ''; })()}
       ${gain?` Biggest tempo gain: <b>${esc(gain.name)}</b>, from ♩ ${gain.from} to ♩ ${gain.to}.`:''}
       ${p.longestS?` Longest single session: <b>${fmtMin(p.longestS.minutes)}</b> on ${parse(p.longestS.date).toLocaleDateString(undefined,{day:'numeric',month:'long'})}.`:''}</div></div>` : ''}
   </div>`;
@@ -1120,6 +1370,7 @@ VIEWS.settings = () => {
           <div class="tiny muted" style="margin-top:8px">The token stays in this browser and is only sent to api.github.com.</div>`}
       </div>
       ${remindersCard()}
+      ${midiCard()}
       <div class="card span2">
         <h3>Data</h3>
         <div class="small muted" style="margin-bottom:12px">${SY.gistId ? 'Saved on this device and synced to GitHub.' : 'Stored on this device only, unless you turn on sync above.'} Export a backup now and then.</div>
@@ -1193,10 +1444,11 @@ function newSession(date, minutes, start){
 }
 
 /* ============ feedback ============ */
-function toast(msg){
+function toast(msg, onTap){
   document.querySelectorAll('.toast').forEach(t=>t.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(()=>t.remove(), 3200);
+  if (onTap) { t.style.cursor = 'pointer'; t.onclick = () => { t.remove(); onTap(); }; }
+  document.body.appendChild(t); setTimeout(()=>t.remove(), onTap ? 7000 : 3200);
 }
 function confetti(){
   const colors = ['#f2b04a','#a28bff','#e8862a','#4cc38a','#ff7aa8','#ffd27a'];
@@ -1235,6 +1487,8 @@ setInterval(() => {
     const h = Math.floor(sec/3600), m = Math.floor(sec/60)%60, s = sec%60;
     el.textContent = (h ? h+':'+pad(m) : pad(m)) + ':' + pad(s);
   }
+  routineTick();
+  midiIdleCheck();
 }, 500);
 
 /* ============ metronome ============ */
@@ -1331,12 +1585,74 @@ const ACT = {
   timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; save(); keepAwake(true); render(); },
   timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
-    const start = S.timer.start, bpm = S.timer.bpm || null, mins = Math.max(1, Math.round((Date.now()-start)/60000));
+    const T = S.timer, start = T.start, r = T.routine;
+    const mins = Math.max(1, Math.round(((T.endAt || Date.now()) - start)/60000));
     S.timer = null; save(); metStop(); keepAwake(false); render();
     const sess = newSession(key(new Date(start)), mins, start);
-    sess.bpm = bpm;
+    sess.bpm = T.bpm || null;
+    if (T.notes) sess.notes = T.notes;
+    if (T.auto) sess.auto = true;
+    if (r) { // fill the log from the blocks you actually reached
+      const reached = r.blocks.slice(0, Math.min(r.idx + 1, r.blocks.length));
+      sess.focus = [...new Set(reached.map(b => b.focus).filter(Boolean))];
+      sess.pieces = [...new Set(reached.map(b => b.piece).filter(Boolean))];
+      const pieceTempos = reached.filter(b => b.piece && b.bpm).map(b => b.bpm);
+      sess.bpm = pieceTempos.length ? Math.max(...pieceTempos) : null; // a scales tempo isn't a piece tempo
+      sess.routine = r.name;
+    }
     logSheet(sess);
   },
+  rtStart: el => {
+    const src = S.routines.find(x => x.id === el.dataset.id); if (!src || S.timer) return;
+    if (!src.blocks.length) return routineEditor(src);
+    audioUnlock();
+    const now = Date.now();
+    S.timer = {start: now, bpm: null, routine: {id: src.id, name: src.name, blocks: JSON.parse(JSON.stringify(src.blocks)), idx: 0, blockStart: now, extra: 0, autoMet: false}};
+    applyBlock(); save(); keepAwake(true); render();
+  },
+  rtNext: () => {
+    const r = S.timer?.routine; if (!r) return;
+    const now = Date.now(); r.idx++; r.blockStart = now; r.extra = 0;
+    if (r.idx >= r.blocks.length) return routineFinish(now, true);
+    applyBlock(); render();
+  },
+  rtMore: () => { const r = S.timer?.routine; if (r) { r.extra = (r.extra||0) + 60000; saveLocal(); routineTick(); } },
+  rNew: () => routineEditor(null),
+  rEdit: el => routineEditor(S.routines.find(x => x.id === el.dataset.id)),
+  rTpl: el => {
+    rDraft.blocks = routineTemplates()[el.dataset.v];
+    if (!rDraft.name) rDraft.name = el.dataset.v;
+    drawRoutineEditor();
+  },
+  rbAdd: () => { rDraft.blocks.push({minutes:5}); drawRoutineEditor(); const s = document.querySelector('#scrim .sheet'); if (s) s.scrollTop = s.scrollHeight; },
+  rbDel: el => { rDraft.blocks.splice(+el.dataset.i, 1); drawRoutineEditor(); },
+  rbMove: el => {
+    const i = +el.dataset.i, j = i + +el.dataset.d, b = rDraft.blocks;
+    if (j < 0 || j >= b.length) return; [b[i], b[j]] = [b[j], b[i]]; drawRoutineEditor();
+  },
+  rSave: () => {
+    const r = rDraft;
+    r.name = r.name.trim();
+    if (!r.name) return toast('Give the routine a name');
+    r.blocks = r.blocks.map(b => {
+      const m = Math.round(+b.minutes), t = Math.round(+b.bpm), out = {minutes: Math.max(1, Math.min(120, m || 5))};
+      if (t >= 30 && t <= 250) out.bpm = t;
+      for (const k of ['focus','piece','label']) if (b[k] && String(b[k]).trim()) out[k] = String(b[k]).trim();
+      return out;
+    });
+    if (!r.blocks.length) return toast('Add at least one block');
+    r.updated = Date.now();
+    const i = S.routines.findIndex(x => x.id === r.id);
+    if (i >= 0) S.routines[i] = r; else S.routines.push(r);
+    save(); closeSheet(); render(); toast(`Saved “${r.name}”`);
+  },
+  rDel: () => {
+    if (!confirm(`Delete the routine “${rDraft.name}”? Your logged sessions stay.`)) return;
+    S.deleted[rDraft.id] = Date.now(); S.routines = S.routines.filter(x => x.id !== rDraft.id);
+    save(); closeSheet(); render(); toast('Routine deleted');
+  },
+  midiOn: () => midiConnect(true),
+  midiOff: () => midiDisconnect(),
   pushOn: () => pushOn(),
   pushOff: () => { if (confirm('Stop reminders on this device?')) pushOff(); },
   pushTest: async () => {
@@ -1446,6 +1762,7 @@ const ACT = {
     const k = el.dataset.k, d = +el.dataset.d, s = S.settings;
     if (k==='goal') s.goal = Math.max(5, Math.min(240, s.goal + d*5));
     if (k==='minDay') { const step = (d > 0 ? s.minDay >= 5 : s.minDay > 5) ? 5 : 1; s.minDay = Math.max(1, Math.min(s.goal, s.minDay + d*step)); }
+    if (k==='midiIdle') s.midiIdle = Math.max(1, Math.min(15, s.midiIdle + d));
     if (k==='rest') s.rest = Math.max(0, Math.min(3, s.rest + d));
     S.settingsUpdated = Date.now(); save(); render();
   },
@@ -1468,6 +1785,7 @@ const ACT = {
   demo: () => {
     if (S.sessions.length && !confirm('Replace your current data with demo data? Export a backup first if you want to keep it.')) return;
     S = {...fresh(), settings: S.settings, sessions: demoData(), pieces: demoPieces()};
+    S.routines = ['Quick 15','Balanced 30'].map((n,i) => ({id:uid(), name:n === 'Quick 15' ? 'Quick warm-up' : 'Evening practice', blocks:routineTemplates()[n], created:Date.now()+i, updated:Date.now()}));
     S.unlocked = Object.fromEntries(compute().unlocked.map(id=>[id, key(today())]));
     save(); render(); toast('Demo data loaded');
   },
@@ -1478,6 +1796,7 @@ const ACT = {
     S.sessions.forEach(s => deleted[s.id] = now);
     S.pieces.forEach(p => deleted[p.id] = now);
     Object.keys(S.push).forEach(id => deleted[id] = now);
+    S.routines.forEach(r => deleted[r.id] = now);
     S = {...fresh(), deleted: synced ? deleted : {}, settingsUpdated: now};
     save(); applyTheme(); render(); toast('All data erased');
   },
@@ -1493,7 +1812,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-set]'); if (!el) return;
   const k = el.dataset.set;
   if (k === 'focus') S.settings.focus = el.value.split(',').map(x=>x.trim()).filter(Boolean);
-  else S.settings[k] = el.value;
+  else S.settings[k] = el.type === 'checkbox' ? el.checked : el.value;
   S.settingsUpdated = Date.now();
   save(); if (k === 'theme') applyTheme(); render();
 });
@@ -1507,7 +1826,7 @@ document.getElementById('importFile').addEventListener('change', async e => {
       Object.assign(S, mergeData(S, d));
     } else {
       if (!confirm(`Import ${d.sessions.length} sessions? This replaces the data on this device.`)) return;
-      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, pieces:d.pieces||[], push:d.push||{}, timer:S.timer};
+      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, pieces:d.pieces||[], push:d.push||{}, routines:d.routines||[], timer:S.timer};
     }
     save(); applyTheme(); render(); toast('Backup imported');
   } catch(err) { toast('That file isn’t a Keystreak backup'); }
@@ -1519,6 +1838,15 @@ document.addEventListener('change', e => {
   const r = pieceRec(p.name), t = Math.round(+e.target.value);
   r.target = t >= 20 && t <= 300 ? t : null; r.updated = Date.now();
   save(); render(); pieceSheet(k);
+});
+document.addEventListener('input', e => {
+  const t = e.target; if (!rDraft) return;
+  if (t.dataset.rd) rDraft[t.dataset.rd] = t.value;
+  if (t.dataset.rb !== undefined) { const b = rDraft.blocks[+t.dataset.rb]; if (b) b[t.dataset.f] = t.value; }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (rDraft && t.dataset.rb !== undefined && (t.tagName === 'SELECT' || t.dataset.f === 'minutes')) drawRoutineEditor();
 });
 document.addEventListener('input', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, false); });
 document.addEventListener('change', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, true); });
@@ -1595,6 +1923,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 render();
 if (S.timer) keepAwake(true);
 syncNow().then(pushRefresh);
+try { if (midiSupported() && localStorage.getItem(MIDI_LS)) midiConnect(false); } catch(e){}
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
