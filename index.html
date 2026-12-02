@@ -183,6 +183,8 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .wrapped .nums span{font-size:12px;opacity:.85}
 .wrapped:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}
 /* toast + confetti */
+.ask{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 12px);z-index:90;width:min(92vw,440px);background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 12px 36px rgba(0,0,0,.3);display:grid;gap:12px;animation:drop .3s}
+.ask .row{justify-content:flex-end}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:drop .3s;max-width:90vw;text-align:center}
 @keyframes drop{from{transform:translate(-50%,-20px);opacity:0}}
 .confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:70;pointer-events:none;border-radius:2px;animation:fall linear forwards}
@@ -258,6 +260,30 @@ body.pm-open .tabbar{display:none}
   .pm-top{grid-column:1/-1}
   .pm-side{margin-top:0}
 }
+/* trainer */
+.tr-inner{gap:14px}
+.tr-card{display:grid;gap:4px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;color:var(--text);font:inherit;cursor:pointer;box-shadow:var(--shadow)}
+.tr-card b{font-size:16px}
+.tr-card span{font-size:13px;color:var(--muted)}
+.tr-card em{font-style:normal;font-size:12px;font-weight:700;color:var(--accent)}
+.tr-big{text-align:center;font-family:Fraunces,Georgia,serif;font-size:56px;font-weight:700;line-height:1.1;margin:6px 0}
+.tr-big small{font-size:20px;font-weight:600;color:var(--muted)}
+.tr-clock{font-family:Fraunces,Georgia,serif;font-size:26px}
+.tr-ok{box-shadow:0 0 0 3px var(--good)}
+.tr-bad{box-shadow:0 0 0 3px var(--danger)}
+.staff{width:100%;max-width:340px;height:auto}
+.staff .clef{fill:var(--text);font-family:"Noto Music","Bravura","Segoe UI Symbol","Apple Symbols",serif}
+.pk{position:relative;height:130px;margin-top:4px;touch-action:none;-webkit-user-select:none;user-select:none}
+.pk-w{position:absolute;top:0;bottom:0;background:#f7f4ee;border:1px solid #cfc7ba;border-radius:0 0 7px 7px;padding:0;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+.pk-w span{font-size:9px;color:#8a8190;margin-bottom:5px;pointer-events:none}
+.pk-b{position:absolute;top:0;height:62%;background:#1d1a22;border:0;border-radius:0 0 5px 5px;z-index:1;padding:0;cursor:pointer}
+.pk .target{background:var(--accent2)!important}
+.pk .root{background:color-mix(in srgb,var(--accent) 55%,#fff)!important}
+.pk .ok{background:var(--good)!important}
+.pk .bad{background:var(--danger)!important}
+.gaps{display:flex;align-items:flex-end;gap:2px;height:80px}
+.gaps i{flex:1;background:var(--h3);border-radius:3px 3px 1px 1px;min-width:2px}
+.gaps i.slow{background:var(--danger)}
 /* routines */
 .routines{margin-top:14px;display:grid;gap:8px}
 .rrow{display:flex;gap:6px;align-items:center}
@@ -317,6 +343,7 @@ a{color:var(--accent)}
   </div>
   <main id="view"></main>
   <div id="pmRoot"></div>
+  <div id="trRoot"></div>
 </div>
 <nav class="tabbar"><div class="inner" id="tabs"></div></nav>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -354,7 +381,7 @@ const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCU
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 // pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
 // Sessions refer to pieces by name; a piece only gets a record once you set its status/target or add it yourself.
-function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null, pieces:[], push:{}, routines:[]}; }
+function fresh(){ return {sessions:[], deleted:{}, settings:{...DEFAULT_SETTINGS, focus:DEFAULT_FOCUS.slice()}, settingsUpdated:0, unlocked:{}, timer:null, pieces:[], push:{}, routines:[], drills:[]}; }
 // routines: [{id, name, blocks:[{minutes, focus, piece, bpm, label}], created, updated}]
 // push: {deviceId: {endpoint, keys, tz, device, updated}} — devices that want reminders (read by reminders/send.js)
 const pkey = name => String(name||'').trim().toLowerCase();
@@ -369,6 +396,7 @@ function load(){
       s.pieces = s.pieces || [];
       s.push = s.push || {};
       s.routines = s.routines || [];
+      s.drills = s.drills || [];
       return s;
     }
   }catch(e){}
@@ -418,10 +446,12 @@ function mergeData(a, b){
   for (const r of [...(a.routines||[]), ...(b.routines||[])]) { const cur = rm.get(r.id); if (!cur || (r.updated||0) > (cur.updated||0)) rm.set(r.id, r); }
   const routines = [...rm.values()].filter(r => !(deleted[r.id] && deleted[r.id] >= (r.updated||0)))
     .sort((x,y) => (x.created||0) - (y.created||0) || (x.id < y.id ? -1 : 1));
-  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, routines, push: Object.fromEntries(Object.entries(push).sort())};
+  const dm = new Map(); for (const x of [...(a.drills||[]), ...(b.drills||[])]) if (!deleted[x.id]) dm.set(x.id, x);
+  const drills = [...dm.values()].sort((x,y) => (x.ts||0) - (y.ts||0) || (x.id < y.id ? -1 : 1)).slice(-1000);
+  return {sessions, deleted, settings, settingsUpdated: Math.max(aT,bT), unlocked, pieces, routines, drills, push: Object.fromEntries(Object.entries(push).sort())};
 }
-const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push, routines:S.routines});
-const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}, p.routines||[]]);
+const payload = () => ({app:'keystreak', v:2, sessions:S.sessions, deleted:S.deleted, settings:S.settings, settingsUpdated:S.settingsUpdated, unlocked:S.unlocked, pieces:S.pieces, push:S.push, routines:S.routines, drills:S.drills});
+const syncable = p => JSON.stringify([p.sessions, p.deleted, p.settings, p.settingsUpdated, p.unlocked, p.pieces||[], p.push||{}, p.routines||[], p.drills||[]]);
 
 async function gh(path, opt = {}){
   const r = await fetch('https://api.github.com' + path, {...opt, cache:'no-store', headers:{
@@ -667,6 +697,9 @@ const ACH = [
   {id:'ready1', ic:'🎤', t:'Ready to perform', d:'Get a piece performance-ready', ok:a=>a.ready>=1},
   {id:'ready5', ic:'📚', t:'Repertoire', d:'5 performance-ready pieces', ok:a=>a.ready>=5},
   {id:'target', ic:'🎯', t:'Up to speed', d:'Reach a piece’s target tempo', ok:a=>a.atTarget},
+  {id:'scale90', ic:'🎼', t:'Even hands', d:'Score 90%+ evenness on a scale', ok:a=>a.scale90},
+  {id:'read30', ic:'👀', t:'Sharp eyes', d:'Read 30 notes in one round', ok:a=>a.read30},
+  {id:'ear10', ic:'👂', t:'Golden ears', d:'10/10 in ear training', ok:a=>a.ear10},
   {id:'routine10', ic:'🧭', t:'Creature of habit', d:'Finish 10 guided routines', ok:a=>a.routines>=10},
 ];
 
@@ -688,7 +721,8 @@ function compute(){
   for (const w in weeks) if (weeks[w] >= 7) perfect = true;
   const plist = pieceList();
   const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect,
-    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target), routines: S.sessions.filter(s => s.routine).length};
+    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target), routines: S.sessions.filter(s => s.routine).length,
+    scale90: S.drills.some(x => x.type === 'scale' && x.even >= 90), read30: S.drills.some(x => x.type === 'read' && x.score >= 30), ear10: S.drills.some(x => x.type === 'ear' && x.score >= 10)};
   const unlocked = ACH.filter(x => x.ok(a)).map(x => x.id);
   return {day, st, total, lvl:levelInfo(total), unlocked};
 }
@@ -970,7 +1004,7 @@ const TIMING_HELP = `<details class="tiny muted pm-help"><summary>How is timing 
   Only notes you play on a click count: chords count once and notes between clicks are ignored.
   A note is <b>steady</b> if it lands within 35 ms of your usual offset from the click, so Bluetooth or speaker delay doesn’t count against you.
   <b>Steady now</b> uses your last 64 scored notes; <b>whole session</b> uses all of them and is what gets saved.
-  The ms figure is how early or late you usually are (it includes any device delay).</details>`;
+  The ms figure is how early or late you usually are. Steady % isn’t affected by delays (speaker, Bluetooth, MIDI cable or the sound travelling to your ears) because they’re roughly constant; the ms figure can include any delay your device doesn’t report, which Bluetooth headphones often don’t.</details>`;
 function practiceHTML(){
   const T = S.timer, r = T.routine, mins = byDay()[key(today())] || 0, g = S.settings.goal;
   const label = r ? `${esc(r.name)} · block ${Math.min(r.idx+1, r.blocks.length)} of ${r.blocks.length}` : T.auto ? '🎹 Listening to your piano' : 'Practice session';
@@ -1085,13 +1119,35 @@ const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length 
 function midiMsg(e){
   const [st, n, v] = e.data, type = st & 0xf0;
   const perfT = e.timeStamp || performance.now(), epoch = Date.now() - (performance.now() - perfT);
+  if (TR.open) { if (type === 0x90 && v > 0) trNote(n, v, perfT); return; }
   if (type === 0x90 && v > 0) midiNote(epoch, n, v, perfT);
   else if (type === 0x80 || (type === 0x90 && v === 0)) { if (S.timer) recPush(epoch, 0, n, 0); }
   else if (type === 0xB0 && n === 64) { if (S.timer) recPush(epoch, 2, 64, v); }
 }
+// Right after a session ends (or while its log form is open), a stray note shouldn't start a new one.
+const MIDI_COOLDOWN = 2 * 60000;
+const midiEnded = () => { MIDI.lastEnd = Date.now(); };
+function midiHold(t){
+  if (MIDI.snoozeUntil > t) { MIDI.snoozeUntil = t + MIDI_COOLDOWN; return true; } // "Not now": stay quiet while they noodle
+  const recent = t - (MIDI.lastEnd || 0) < MIDI_COOLDOWN, logOpen = !!document.getElementById('f-min');
+  if (!recent && !logOpen) return false;
+  MIDI.askLast = t;
+  if (!document.getElementById('midiAsk')) {
+    const el = document.createElement('div'); el.id = 'midiAsk'; el.className = 'ask'; el.setAttribute('role', 'alertdialog');
+    el.innerHTML = `<div><b>🎹 Playing again?</b><div class="small muted">You just finished a session.</div></div>
+      <div class="row" style="gap:8px"><button class="btn ghost" data-act="midiAskNo">Not now</button><button class="btn primary" data-act="midiAskYes">Start new session</button></div>`;
+    document.body.appendChild(el);
+  }
+  return true;
+}
+const midiAskClose = () => document.getElementById('midiAsk')?.remove();
+function midiAskTick(){ // forget the question after a minute of silence
+  if (document.getElementById('midiAsk') && Date.now() - (MIDI.askLast || 0) > 60000) midiAskClose();
+}
 function midiNote(t, n, v, perfT){
   if (!S.timer) {
     if (!S.settings.midiAuto) return;
+    if (midiHold(t)) return; // just finished a session: ask instead of starting
     S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
     keepAwake(true); saveLocal(); pmHidden = false; render();
     toast('🎹 Playing detected. Logging your practice.');
@@ -1106,7 +1162,7 @@ function midiIdleCheck(){
   const T = S.timer; if (!T || !T.auto) return;
   if (Date.now() - T.lastNote < S.settings.midiIdle * 60000) return;
   const mins = Math.round((T.lastNote - T.start) / 60000);
-  S.timer = null; keepAwake(false);
+  S.timer = null; keepAwake(false); midiEnded();
   if (mins < 1) { recDiscard(); saveLocal(); return render(); } // just a few stray notes
   const before = compute();
   const s = newSession(key(new Date(T.start)), mins, T.start);
@@ -1373,6 +1429,314 @@ function insightsCard(){ // last 30 days, on the Stats tab
     </div></div>`;
 }
 
+/* ============ trainer: scale checker + keyboard games ============ */
+// Opens full screen from Today → Train. While open, piano notes go to the drill (no auto-session).
+// Results are saved in S.drills (synced). Time spent drilling is logged as practice when you leave.
+const TR = {open:false, screen:'home', d:null, first:0, last:0, used:new Set(), oct:1, clef:'treble'};
+const SCALES = {'major':[2,2,1,2,2,2,1], 'natural minor':[2,1,2,2,1,2,2], 'harmonic minor':[2,1,2,2,1,3,1], 'chromatic':Array(12).fill(1)};
+const INTERVALS = ['unison','minor 2nd','major 2nd','minor 3rd','major 3rd','perfect 4th','tritone','perfect 5th','minor 6th','major 6th','minor 7th','major 7th','octave'];
+const isBlackKey = n => [1,3,6,8,10].includes(((n % 12) + 12) % 12);
+const NAT_STEP = {0:0, 2:1, 4:2, 5:3, 7:4, 9:5, 11:6};
+const dstep = n => Math.floor(n / 12) * 7 + NAT_STEP[n % 12]; // diatonic position of a natural note
+const naturals = (lo, hi) => { const a = []; for (let n = lo; n <= hi; n++) if (!isBlackKey(n)) a.push(n); return a; };
+const READ_RANGE = {treble: [60, 81], bass: [40, 60]};      // C4–A5, E2–C4
+const KBD_RANGE = {treble: [60, 83], bass: [36, 60], ear: [48, 83]};
+const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training'};
+const rnd = n => Math.floor(Math.random() * n);
+const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
+
+function synthNote(n, v = 90, when = 0, dur = 0.6){
+  audioUnlock();
+  const c = MET.ctx, s = c.currentTime + 0.02 + when, f = 440 * Math.pow(2, (n - 69) / 12), g = c.createGain(), amp = 0.1 + v / 127 * 0.4;
+  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
+  g.gain.setTargetAtTime(amp * 0.25, s + 0.01, 0.3); g.gain.setTargetAtTime(0.0001, s + dur, 0.08);
+  g.connect(c.destination);
+  [[1,'triangle',1], [2,'sine',0.35], [3,'sine',0.12]].forEach(([m, t, l]) => {
+    const o = c.createOscillator(), og = c.createGain(); o.type = t; o.frequency.value = f * m; og.gain.value = l;
+    o.connect(og); og.connect(g); o.start(s); o.stop(s + dur + 0.5);
+  });
+}
+
+// On-screen keyboard: works as input without a MIDI piano, and shows targets/feedback with one.
+function pianoKeys(lo, hi, marks = {}){
+  const whites = naturals(lo, hi), w = 100 / whites.length;
+  let s = `<div class="pk" role="group" aria-label="Keyboard">`;
+  whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${n % 12 === 0 ? `<span>${noteName(n)}</span>` : ''}</button>`);
+  whites.forEach((n, i) => { const b = n + 1; if (b <= hi && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}"></button>`; });
+  return s + '</div>';
+}
+
+function staffSVG(n, clef){
+  const ref = dstep(clef === 'treble' ? 64 : 43), half = 9, bottom = 104, W = 280, x = 170; // bottom line: E4 (treble) / G2 (bass)
+  let s = `<svg class="staff" viewBox="0 0 ${W} 160" role="img" aria-label="Play ${noteName(n)}">`;
+  for (let i = 0; i < 5; i++) s += `<line x1="8" x2="${W-8}" y1="${bottom - i*2*half}" y2="${bottom - i*2*half}" stroke="var(--text)" stroke-width="1.5"/>`;
+  s += clef === 'treble'
+    ? `<text x="14" y="${bottom + 14}" class="clef" style="font-size:86px">𝄞</text>`
+    : `<text x="16" y="${bottom - 18}" class="clef" style="font-size:52px">𝄢</text>`;
+  const off = dstep(n) - ref, y = bottom - off * half;
+  for (let l = -2; l >= off; l -= 2) s += `<line x1="${x-17}" x2="${x+17}" y1="${bottom - l*half}" y2="${bottom - l*half}" stroke="var(--text)" stroke-width="1.5"/>`;
+  for (let l = 10; l <= off; l += 2) s += `<line x1="${x-17}" x2="${x+17}" y1="${bottom - l*half}" y2="${bottom - l*half}" stroke="var(--text)" stroke-width="1.5"/>`;
+  s += `<ellipse cx="${x}" cy="${y}" rx="10.5" ry="7.5" transform="rotate(-20 ${x} ${y})" fill="var(--accent)"/>`;
+  return s + '</svg>';
+}
+
+// ---- open / close ----
+function trOpen(){
+  if (S.timer) return toast('Finish your practice session first');
+  Object.assign(TR, {open:true, screen:'home', d:null, first:0, last:0, used:new Set()});
+  render();
+}
+function trClose(){
+  const mins = TR.first ? Math.round((TR.last - TR.first) / 60000) : 0;
+  TR.open = false; TR.d = null; midiEnded();
+  if (mins >= 1 && TR.used.size) { // drilling counts as practice
+    const before = compute(), s = newSession(key(today()), mins, TR.first), names = [...TR.used];
+    Object.assign(s, {focus: names, pieces: [], auto: true, training: true, note: 'Training: ' + names.join(', ').toLowerCase(), updated: Date.now()});
+    S.sessions.push(s); sortSessions(S.sessions); save(); render();
+    toast(`🎯 Logged ${fmtMin(mins)} of training`); celebrate(before);
+  } else render();
+}
+const trRender = () => { const el = document.getElementById('trRoot'); if (el) el.innerHTML = TR.open ? trainerHTML() : ''; };
+function trGo(screen, d){ TR.screen = screen; TR.d = d || null; trRender(); }
+function trFlash(d, n, ok){ d.flash = {n, ok}; clearTimeout(TR.ft); TR.ft = setTimeout(() => { if (TR.d === d) { d.flash = null; trRender(); } }, 350); }
+function trSave(result){
+  const before = compute();
+  S.drills.push({id: uid(), date: key(today()), ts: Date.now(), ...result});
+  if (S.drills.length > 1000) S.drills.splice(0, S.drills.length - 1000);
+  save(); celebrate(before);
+}
+
+// ---- input from the piano or the on-screen keys ----
+function trNote(n, v, perfT){
+  const d = TR.d; if (!d || d.done) return;
+  TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
+  if (d.type === 'scale') scaleNote(d, n, v, perfT);
+  else if (d.type === 'read') readNote(d, n, perfT);
+  else if (d.type === 'ear') earNote(d, n);
+  trRender();
+}
+function trKeyTap(n){ synthNote(n, 80, 0, 0.5); trNote(n, 80, performance.now()); }
+
+// ---- scale checker ----
+function scaleSeq(tonic, mode, oct){
+  const up = [tonic];
+  for (let o = 0; o < oct; o++) for (const st of SCALES[mode]) up.push(up[up.length - 1] + st);
+  return up.concat(up.slice(0, -1).reverse());
+}
+function scaleNote(d, n, v, perfT){
+  if (!d.seq) { // start on any octave of the tonic
+    if (((n % 12) + 12) % 12 !== d.pc) { trFlash(d, n, false); return; }
+    d.seq = scaleSeq(n, d.mode, d.oct);
+  }
+  if (n === d.seq[d.pos]) {
+    d.times.push(perfT); d.vels.push(v); d.pos++; trFlash(d, n, true);
+    if (d.pos === d.seq.length) scaleFinish(d);
+  } else { d.errors++; trFlash(d, n, false); }
+}
+function scaleAnalyse(seq, times, vels, errors){
+  const gaps = times.slice(1).map((t, i) => t - times[i]);
+  const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  const sd = Math.sqrt(gaps.reduce((a, g) => a + (g - mean) ** 2, 0) / gaps.length);
+  const vm = vels.reduce((a, b) => a + b, 0) / vels.length;
+  const vsd = Math.sqrt(vels.reduce((a, x) => a + (x - vm) ** 2, 0) / vels.length);
+  const even = clamp01(100 - (sd / mean) * 250);   // 4% variation ≈ 90
+  const dyn = clamp01(100 - vsd * 2.5);            // ±4 velocity ≈ 90
+  const acc = clamp01(seq.length / (seq.length + errors) * 100);
+  let si = 0; gaps.forEach((g, i) => { if (g > gaps[si]) si = i; });
+  let li = 0; vels.forEach((x, i) => { if (Math.abs(x - vm) > Math.abs(vels[li] - vm)) li = i; });
+  return {even, dyn, acc, score: clamp01(even * 0.5 + dyn * 0.3 + acc * 0.2),
+    nps: +((seq.length - 1) / ((times[times.length - 1] - times[0]) / 1000)).toFixed(1),
+    slow: {from: seq[si], to: seq[si + 1], pct: Math.round((gaps[si] / mean - 1) * 100), up: si < (seq.length - 1) / 2},
+    loud: {n: seq[li], diff: Math.round(vels[li] - vm)}, gaps: gaps.map(Math.round), mean: Math.round(mean)};
+}
+function scaleFinish(d){
+  d.done = true;
+  const a = scaleAnalyse(d.seq, d.times, d.vels, d.errors);
+  const name = `${NOTE_NAMES[d.pc]} ${d.mode}`;
+  const prev = bestDrill('scale', x => x.name === name && x.oct === d.oct);
+  trSave({type:'scale', name, oct: d.oct, score: a.score, even: a.even, dyn: a.dyn, acc: a.acc, nps: a.nps});
+  trGo('scale-result', {...d, a, name, prev});
+}
+
+// ---- note reading ----
+function readNext(d){
+  const clef = d.clef === 'both' ? (Math.random() < 0.5 ? 'treble' : 'bass') : d.clef;
+  const pool = naturals(...READ_RANGE[clef]).filter(n => n !== d.target);
+  d.cur = clef; d.target = pool[rnd(pool.length)]; d.shown = performance.now();
+}
+function readNote(d, n, perfT){
+  if (n === d.target) { d.score++; d.rts.push(perfT - d.shown); trFlash(d, n, true); readNext(d); }
+  else { d.miss++; trFlash(d, n, false); }
+}
+function readFinish(d){
+  d.done = true;
+  const acc = clamp01(d.score / Math.max(1, d.score + d.miss) * 100), rt = d.rts.length ? Math.round(d.rts.reduce((a, b) => a + b, 0) / d.rts.length) : null;
+  const prev = bestDrill('read', x => x.clef === d.clef);
+  trSave({type:'read', clef: d.clef, score: d.score, miss: d.miss, acc, rt});
+  trGo('read-result', {...d, acc, rt, prev});
+}
+
+// ---- ear training ----
+function earNext(d){
+  d.round++; d.root = 55 + rnd(13); d.iv = 1 + rnd(12); d.target = d.root + d.iv; d.tries = 0; d.state = 'answer'; d.msg = '';
+  earPlay(d);
+}
+const earPlay = d => { synthNote(d.root, 90, 0.05, 0.7); synthNote(d.target, 90, 0.85, 0.9); };
+function earNote(d, n){
+  if (d.state !== 'answer' || n === d.root) return;
+  if (n === d.target) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = `✓ ${INTERVALS[d.iv]}`; trFlash(d, n, true); }
+  else { d.tries++; trFlash(d, n, false); if (d.tries >= 3) { d.state = 'reveal'; d.msg = `It was a ${INTERVALS[d.iv]} (${noteName(d.target)})`; } }
+  if (d.state === 'reveal') setTimeout(() => { if (TR.d !== d) return; if (d.round >= d.total) earFinish(d); else { earNext(d); trRender(); } }, 1500);
+}
+function earFinish(d){
+  d.done = true;
+  const prev = bestDrill('ear');
+  trSave({type:'ear', score: d.score, total: d.total});
+  trGo('ear-result', {...d, prev});
+}
+
+// ---- history ----
+function bestDrill(type, f = () => true){ const l = S.drills.filter(x => x.type === type && f(x)); return l.length ? l.reduce((a, b) => (b.score > a.score ? b : a)) : null; }
+function trainStreak(){
+  const days = new Set(S.drills.map(x => x.date)); let k = days.has(key(today())) ? today() : addDays(today(), -1), n = 0;
+  while (days.has(key(k))) { n++; k = addDays(k, -1); }
+  return {n, today: days.has(key(today()))};
+}
+// a 60-second clock for note reading
+function trTick(){
+  const d = TR.open && TR.d; if (!d || d.type !== 'read' || d.done) return;
+  const left = Math.max(0, d.end - Date.now()), el = document.getElementById('trClock');
+  if (el) el.textContent = Math.ceil(left / 1000) + 's';
+  if (!left) readFinish(d);
+}
+
+// ---- screens ----
+function trHeader(title, back){
+  return `<div class="pm-top"><span class="row" style="gap:6px;min-width:0">${back ? `<button class="btn icon ghost" data-act="trBack" aria-label="Back">${icon('left')}</button>` : ''}<h2 style="min-width:0">${title}</h2></span>
+    <button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></div>`;
+}
+const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
+const hasPiano = () => !!(MIDI.access && MIDI.names.length);
+function trainerHTML(){
+  const d = TR.d, sc = TR.screen;
+  let body = '';
+  if (sc === 'home') {
+    const st = trainStreak(), bs = bestDrill('scale'), br = bestDrill('read'), be = bestDrill('ear');
+    body = trHeader('🎯 Train') + `
+      <div class="small muted">${st.n ? `🔥 ${st.n}-day training streak${st.today ? ' · done today ✓' : ' · train today to keep it'}` : 'Short drills that sharpen one skill at a time.'}</div>
+      ${hasPiano() ? '' : `<div class="nudge small">No piano connected: the games work with the on-screen keyboard. The scale checker needs a MIDI piano (Settings → Digital piano).</div>`}
+      <button class="tr-card" data-act="trSetup" data-v="scale"><b>🎼 Scale checker</b><span>Play a scale up and down: get scored on evenness, dynamics and accuracy, and find your slowest spot.</span>${bs ? `<em>Best ${bs.score}% · ${esc(bs.name)}</em>` : ''}</button>
+      <button class="tr-card" data-act="trSetup" data-v="read"><b>🎵 Note reading</b><span>A note appears on the staff: play it. As many as you can in 60 seconds.</span>${br ? `<em>Best ${br.score} notes</em>` : ''}</button>
+      <button class="tr-card" data-act="trSetup" data-v="ear"><b>👂 Ear training</b><span>Hear two notes, play back the second one. 10 intervals per round.</span>${be ? `<em>Best ${be.score}/${be.total}</em>` : ''}</button>
+      <div class="tiny muted">Time spent here counts as practice when you close the trainer.</div>`;
+  }
+  else if (sc === 'scale-setup') {
+    body = trHeader('🎼 Scale checker', true) + `
+      <div class="rgrid">
+        <label class="f">Key <select id="trTonic">${NOTE_NAMES.map((nm, i) => `<option value="${i}" ${i === (TR.pc ?? 0) ? 'selected' : ''}>${nm}</option>`).join('')}</select></label>
+        <label class="f">Scale <select id="trMode">${Object.keys(SCALES).map(m => `<option ${m === (TR.mode || 'major') ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+      </div>
+      <div><div class="lbl">Octaves</div><div class="seg">${[1,2].map(o => `<button class="${TR.oct === o ? 'on' : ''}" data-act="trOct" data-v="${o}">${o}</button>`).join('')}</div></div>
+      <div class="small muted">Play it up and back down with one hand, at a steady tempo you can control. Start on any octave of the key note. Wrong notes are counted; just carry on with the right one.</div>
+      ${hasPiano() ? `<button class="btn primary big" data-act="trStart" data-v="scale">Start</button>` : `<div class="nudge small">Connect your MIDI piano first (Settings → Digital piano). Tapping a screen can’t measure evenness.</div>`}`;
+  }
+  else if (sc === 'scale') {
+    const total = d.seq ? d.seq.length : (SCALES[d.mode].length * d.oct * 2 + 1);
+    const lo = d.seq ? Math.min(...d.seq) - (isBlackKey(Math.min(...d.seq) - 1) ? 2 : 1) : 48 + d.pc, hi = d.seq ? Math.max(...d.seq) + 1 : lo + 12 * d.oct + 2;
+    const marks = {...(d.seq ? {[d.seq[d.pos]]: 'target'} : {}), ...fb(d)};
+    body = trHeader(`🎼 ${NOTE_NAMES[d.pc]} ${d.mode}`, true) + `
+      <div class="tr-big">${d.seq ? `${d.pos}<small> / ${total}</small>` : `<small>Play any ${NOTE_NAMES[d.pc]} to start</small>`}</div>
+      <div class="small muted" style="text-align:center">${d.seq ? `Next: <b>${noteName(d.seq[d.pos])}</b> · ${d.pos < (total - 1) / 2 ? 'going up' : 'coming down'}` : `${d.oct} octave${d.oct > 1 ? 's' : ''}, up and down`} · wrong notes: ${d.errors}</div>
+      ${pianoKeys(Math.max(21, lo - (isBlackKey(lo) ? 1 : 0)), Math.min(108, hi), marks)}
+      <button class="btn" data-act="trStart" data-v="scale">Restart</button>`;
+  }
+  else if (sc === 'scale-result') {
+    const a = d.a, maxGap = Math.max(...a.gaps);
+    body = trHeader(`🎼 ${esc(d.name)}`, true) + `
+      <div class="tr-big">${a.score}<small>%</small></div>
+      <div class="small muted" style="text-align:center">${d.prev ? (a.score > d.prev.score ? `🎉 New best (was ${d.prev.score}%)` : `Your best: ${d.prev.score}%`) : 'First try on this scale'}</div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Even timing</div><div class="v">${a.even}%</div></div>
+        <div class="kpi"><div class="l">Even dynamics</div><div class="v">${a.dyn}%</div></div>
+        <div class="kpi"><div class="l">Accuracy</div><div class="v">${a.acc}%</div><div class="d muted">${d.errors} wrong note${d.errors === 1 ? '' : 's'}</div></div>
+        <div class="kpi"><div class="l">Speed</div><div class="v">${a.nps}</div><div class="d muted">notes per second</div></div>
+      </div>
+      <div class="card pm-card"><div class="lbl">Time between notes</div>
+        <div class="gaps">${a.gaps.map((g, i) => `<i style="height:${Math.max(6, g / maxGap * 100)}%" class="${i === a.gaps.indexOf(maxGap) ? 'slow' : ''}" title="${noteName(d.seq[i])}→${noteName(d.seq[i+1])}: ${g} ms"></i>`).join('')}</div>
+        <div class="small" style="margin-top:8px">🐢 Slowest step: <b>${noteName(a.slow.from)} → ${noteName(a.slow.to)}</b> ${a.slow.up ? 'going up' : 'coming down'}, ${a.slow.pct}% longer than your average. ${a.slow.pct > 25 ? 'Often a thumb-under or hand-shift spot: practise just those two notes slowly.' : 'Nice and even.'}</div>
+        ${Math.abs(a.loud.diff) >= 12 ? `<div class="small" style="margin-top:6px">🔊 ${noteName(a.loud.n)} was ${a.loud.diff > 0 ? 'louder' : 'softer'} than the rest (${a.loud.diff > 0 ? '+' : ''}${a.loud.diff} velocity).</div>` : ''}
+      </div>
+      <button class="btn primary big" data-act="trStart" data-v="scale">Try again</button>`;
+  }
+  else if (sc === 'read-setup') {
+    body = trHeader('🎵 Note reading', true) + `
+      <div><div class="lbl">Clef</div><div class="seg">${['treble','bass','both'].map(c => `<button class="${TR.clef === c ? 'on' : ''}" data-act="trClef" data-v="${c}">${c}</button>`).join('')}</div></div>
+      <div class="small muted">60 seconds. Play each note you see on the ${hasPiano() ? 'piano' : 'on-screen keyboard'} at the right octave. A wrong note doesn’t skip it: find the right one.</div>
+      <button class="btn primary big" data-act="trStart" data-v="read">Start</button>`;
+  }
+  else if (sc === 'read') {
+    const kr = KBD_RANGE[d.cur];
+    body = trHeader('🎵 Note reading', true) + `
+      <div class="row between"><span class="small">✓ <b>${d.score}</b> · ✗ ${d.miss}</span><b class="tr-clock" id="trClock">${Math.ceil(Math.max(0, d.end - Date.now()) / 1000)}s</b></div>
+      <div class="card pm-card ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}" style="text-align:center"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
+      ${hasPiano() ? `<div class="small muted" style="text-align:center">Play it on your piano</div>` : pianoKeys(kr[0], kr[1], fb(d))}`;
+  }
+  else if (sc === 'read-result') {
+    body = trHeader('🎵 Note reading', true) + `
+      <div class="tr-big">${d.score}<small> notes</small></div>
+      <div class="small muted" style="text-align:center">${d.prev ? (d.score > d.prev.score ? `🎉 New best (was ${d.prev.score})` : `Your best: ${d.prev.score}`) : 'Your first round'} · ${d.clef} clef</div>
+      <div class="kpis"><div class="kpi"><div class="l">Accuracy</div><div class="v">${d.acc}%</div><div class="d muted">${d.miss} wrong</div></div>
+        <div class="kpi"><div class="l">Avg time</div><div class="v">${d.rt ? (d.rt / 1000).toFixed(1) + 's' : '—'}</div><div class="d muted">per note</div></div></div>
+      <button class="btn primary big" data-act="trStart" data-v="read">Play again</button>`;
+  }
+  else if (sc === 'ear-setup') {
+    body = trHeader('👂 Ear training', true) + `
+      <div class="small muted">You’ll hear two notes. The first one is shown on the keyboard; play the second one. 10 intervals, up to an octave. You get 3 tries; first-try answers score.</div>
+      <div class="small muted">Turn your sound on.</div>
+      <button class="btn primary big" data-act="trStart" data-v="ear">Start</button>`;
+  }
+  else if (sc === 'ear') {
+    const marks = {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)};
+    body = trHeader('👂 Ear training', true) + `
+      <div class="row between"><span class="small">Interval <b>${d.round}</b> of ${d.total}</span><span class="small">Score <b>${d.score}</b></span></div>
+      <div class="tr-big"><small>${d.msg ? esc(d.msg) : `Starts on ${noteName(d.root)}. Play the second note.`}</small></div>
+      <button class="btn" data-act="trReplay">🔊 Play again</button>
+      ${(() => { let lo = d.root - 2, hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++; return pianoKeys(lo, hi, marks); })()}
+      <div class="tiny muted" style="text-align:center">Tries left: ${3 - d.tries}</div>`;
+  }
+  else if (sc === 'ear-result') {
+    body = trHeader('👂 Ear training', true) + `
+      <div class="tr-big">${d.score}<small> / ${d.total}</small></div>
+      <div class="small muted" style="text-align:center">${d.prev ? (d.score > d.prev.score ? `🎉 New best (was ${d.prev.score})` : `Your best: ${d.prev.score}/${d.prev.total}`) : 'Your first round'}</div>
+      <button class="btn primary big" data-act="trStart" data-v="ear">Play again</button>`;
+  }
+  return `<div class="pm tr" role="dialog" aria-modal="true" aria-label="Trainer"><div class="pm-inner tr-inner">${body}</div></div>`;
+}
+const TR_ACT = {
+  trOpen: () => trOpen(),
+  trClose: () => trClose(),
+  trBack: () => trGo(TR.screen.endsWith('-setup') ? 'home' : TR.screen.split('-')[0] + '-setup'),
+  trSetup: el => trGo(el.dataset.v + '-setup'),
+  trOct: el => { TR.oct = +el.dataset.v; trRender(); },
+  trClef: el => { TR.clef = el.dataset.v; trRender(); },
+  trReplay: () => TR.d && earPlay(TR.d),
+  trStart: el => {
+    const t = el.dataset.v;
+    audioUnlock();
+    if (t === 'scale') {
+      const pcEl = document.getElementById('trTonic'), mEl = document.getElementById('trMode');
+      if (pcEl) { TR.pc = +pcEl.value; TR.mode = mEl.value; }
+      trGo('scale', {type:'scale', pc: TR.pc ?? 0, mode: TR.mode || 'major', oct: TR.oct, seq: null, pos: 0, times: [], vels: [], errors: 0});
+    } else if (t === 'read') {
+      const d = {type:'read', clef: TR.clef, score: 0, miss: 0, rts: [], end: Date.now() + 60000};
+      readNext(d); trGo('read', d);
+    } else if (t === 'ear') {
+      const d = {type:'ear', round: 0, total: 10, score: 0}; earNext(d); trGo('ear', d);
+    }
+  },
+  trKey: () => {}, // handled on pointerdown for instant response
+};
+
 /* ============ UI state ============ */
 let tab = 'today';
 let calMonth = new Date(today().getFullYear(), today().getMonth(), 1);
@@ -1450,8 +1814,9 @@ VIEWS.today = () => {
        <button class="btn primary" style="margin-top:12px" data-act="pmOpen">Open practice view</button>`
     : `<button class="btn primary big" data-act="timerStart">${icon('play')} Start practicing</button>
        <div class="row wrap" style="gap:8px;margin-top:8px">
-         <button class="btn" style="flex:1 1 130px;min-width:0" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
-         <button class="btn ghost" style="flex:1 1 130px;min-width:0" data-act="logNew">${icon('plus')} Log manually</button>
+         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="trOpen">🎯 Train</button>
+         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
+         <button class="btn ghost" style="flex:1 1 100px;min-width:0" data-act="logNew">${icon('plus')} Log manually</button>
        </div>`;
 
   return `<div class="stack">
@@ -1849,6 +2214,8 @@ setInterval(() => {
   }
   routineTick();
   midiIdleCheck();
+  trTick();
+  midiAskTick();
 }, 500);
 
 /* ============ metronome ============ */
@@ -1946,11 +2313,11 @@ const ACT = {
   timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; pmHidden = false; save(); keepAwake(true); render(); },
   pmHide: () => { pmHidden = true; render(); },
   pmOpen: () => { pmHidden = false; render(); },
-  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; recDiscard(); save(); metStop(); keepAwake(false); render(); } },
+  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; midiEnded(); recDiscard(); save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
     const T = S.timer, start = T.start, r = T.routine;
     const mins = Math.max(1, Math.round(((T.endAt || Date.now()) - start)/60000));
-    S.timer = null; save(); metStop(); keepAwake(false); render();
+    S.timer = null; midiEnded(); save(); metStop(); keepAwake(false); render();
     const sess = newSession(key(new Date(start)), mins, start);
     sess.bpm = T.bpm || null;
     if (T.notes) sess.notes = T.notes;
@@ -2020,6 +2387,13 @@ const ACT = {
   ins: el => insightsSheet(el.dataset.id),
   play: el => playRec(el.dataset.id),
   midiExport: el => exportMidi(el.dataset.id),
+  midiAskYes: () => {
+    midiAskClose(); MIDI.snoozeUntil = 0; MIDI.lastEnd = 0;
+    const t = Date.now();
+    S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
+    pmHidden = false; keepAwake(true); saveLocal(); render();
+  },
+  midiAskNo: () => { midiAskClose(); MIDI.snoozeUntil = Date.now() + MIDI_COOLDOWN; },
   midiOn: () => midiConnect(true),
   midiOff: () => midiDisconnect(),
   pushOn: () => pushOn(),
@@ -2166,11 +2540,14 @@ const ACT = {
     S.pieces.forEach(p => deleted[p.id] = now);
     Object.keys(S.push).forEach(id => deleted[id] = now);
     S.routines.forEach(r => deleted[r.id] = now);
+    S.drills.forEach(x => deleted[x.id] = now);
     S = {...fresh(), deleted: synced ? deleted : {}, settingsUpdated: now};
     save(); applyTheme(); render(); toast('All data erased');
   },
 };
 
+Object.assign(ACT, TR_ACT);
+document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n); });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -2195,7 +2572,7 @@ document.getElementById('importFile').addEventListener('change', async e => {
       Object.assign(S, mergeData(S, d));
     } else {
       if (!confirm(`Import ${d.sessions.length} sessions? This replaces the data on this device.`)) return;
-      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, pieces:d.pieces||[], push:d.push||{}, routines:d.routines||[], timer:S.timer};
+      S = {...fresh(), ...d, settings:{...DEFAULT_SETTINGS, ...(d.settings||{})}, unlocked:d.unlocked||{}, deleted:d.deleted||{}, pieces:d.pieces||[], push:d.push||{}, routines:d.routines||[], drills:d.drills||[], timer:S.timer};
     }
     save(); applyTheme(); render(); toast('Backup imported');
   } catch(err) { toast('That file isn’t a Keystreak backup'); }
@@ -2286,7 +2663,8 @@ function render(scrollTop){
   document.getElementById('view').innerHTML = VIEWS[tab]();
   const pm = S.timer && !pmHidden;
   document.getElementById('pmRoot').innerHTML = S.timer ? (pm ? practiceHTML() : pillHTML()) : '';
-  document.body.classList.toggle('pm-open', !!pm);
+  document.getElementById('trRoot').innerHTML = TR.open ? trainerHTML() : '';
+  document.body.classList.toggle('pm-open', !!pm || TR.open);
   if (S.timer) routineTick();
   const hs = document.getElementById('heatScroll');
   if (hs && heatYear === today().getFullYear()) hs.scrollLeft = hs.scrollWidth;
