@@ -225,6 +225,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 /* practice view */
 body.pm-open{overflow:hidden}
 body.pm-open .tabbar{display:none}
+.pm.still{animation:none!important}
 .pm{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;overscroll-behavior:contain;animation:fade .2s;
   padding:calc(env(safe-area-inset-top) + 10px) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 .pm-inner{max-width:560px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
@@ -395,7 +396,7 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3,
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3, midiSound:true,
   noteNames: /^(es|fr|it|pt|ca|gl|ro)\b/i.test(navigator.language || '') ? 'solfege' : 'letters', noteBoth:false};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 // pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
@@ -971,6 +972,7 @@ function pieceSheet(key){
       <div><div class="lbl">Tempo progress</div>
         ${p.tempos.length ? lineChart(p.tempos, p.target) : `<div class="small muted">Log a tempo with your sessions (or use the metronome during the timer) to see it climb here.</div>`}</div>
       ${notes.length ? `<div><div class="lbl">Recent notes</div>${notes.map(([d,n]) => `<div class="small" style="margin:6px 0"><span class="muted">${parse(d).toLocaleDateString(undefined,{day:'numeric',month:'short'})} ·</span> ${esc(n)}</div>`).join('')}</div>` : ''}
+      <div><div class="lbl">Recognition</div><div class="small muted">${p.rec?.fp?.from?.length ? `🎧 Learned from ${p.rec.fp.from.length} session${p.rec.fp.from.length > 1 ? 's' : ''}: Keystreak recognises it when you play it on your piano. <a href="#" data-act="pForget" data-k="${esc(p.key)}">Forget</a>` : '🎧 Not learned yet. Save a piano session tagged with only this piece and Keystreak will learn to recognise it.'}</div></div>
       <div><div class="lbl">Rename</div>
         <div class="row" style="gap:8px"><input id="p-rename" value="${esc(p.name)}" style="flex:1;min-width:0"><button class="btn" data-act="pRename" data-k="${esc(p.key)}">Save</button></div>
         <div class="tiny muted" style="margin-top:6px">Also renames it in past sessions.</div></div>
@@ -1179,7 +1181,7 @@ function routineFinish(endAt, sound){
 // Playing a note with no timer running starts an automatic session; a quiet spell ends and logs it.
 const MIDI_LS = 'keystreak.midi';
 const midiSupported = () => 'requestMIDIAccess' in navigator;
-const MIDI = {access:null, names:[], lastSave:0, err:'', lastOn:{}, heard:null};
+const MIDI = {access:null, names:[], lastSave:0, err:'', lastOn:{}, heard:null, out:null, sentAt:{}};
 async function midiConnect(fromTap){
   try {
     MIDI.access = await navigator.requestMIDIAccess();
@@ -1204,12 +1206,23 @@ function midiBind(){
     inp.onmidimessage = midiMsg;
     if (inp.state === 'connected') MIDI.names.push(inp.name || 'MIDI device');
   }
+  // the piano's MIDI input, so recordings and drills can play on the piano itself
+  MIDI.out = null; const ins = new Set(MIDI.names);
+  for (const o of (MIDI.access.outputs && MIDI.access.outputs.values ? MIDI.access.outputs.values() : [])) if (o.state !== 'disconnected' && (!MIDI.out || ins.has(o.name))) MIDI.out = o;
   const st = document.getElementById('midiStatus'); if (st) st.textContent = midiStatusText();
+}
+const pianoSound = () => S.settings.midiSound !== false && !!MIDI.out && MIDI.out.state !== 'disconnected';
+const midiSend = (bytes, at) => { try { MIDI.out.send(bytes, at); return true; } catch(e) { return false; } };
+function pianoNote(n, v, whenMs, durMs){
+  const t = performance.now() + whenMs;
+  MIDI.sentAt[n] = t; midiSend([0x90, n, Math.max(1, Math.min(127, Math.round(v)))], t); midiSend([0x80, n, 0], t + durMs);
 }
 const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length ? `Connected: ${MIDI.names.join(', ')}` : 'Waiting for a piano. Plug it in or switch it on.';
 function midiMsg(e){
   const [st, n, v] = e.data, type = st & 0xf0;
   const perfT = e.timeStamp || performance.now(), epoch = Date.now() - (performance.now() - perfT);
+  if (PLAY.midi) return; // a recording is playing on the piano: that's not you
+  if (type === 0x90 && v > 0 && MIDI.sentAt[n] !== undefined && Math.abs(perfT - MIDI.sentAt[n]) < 250) return; // our own note echoed back
   if (type === 0x90 && v > 0) {
     const prev = MIDI.lastOn[n]; MIDI.lastOn[n] = perfT;
     if (prev !== undefined && Math.abs(perfT - prev) < 40) return; // same key reported twice: count it once
@@ -1265,8 +1278,9 @@ function midiIdleCheck(){
   const s = newSession(key(new Date(T.start)), mins, T.start);
   Object.assign(s, {focus: [], notes: T.notes, bpm: T.bpm || null, auto: true, updated: Date.now()});
   const ins = recFinish(s.id, mins * 60000); if (ins) s.ins = ins;
+  const recog = ins ? applyGuess(s, ins.guess) : [];
   S.sessions.push(s); sortSessions(S.sessions); save(); render();
-  toast(`🎹 Logged ${fmtMin(mins)} from your piano. Tap to add details.`, () => ACT.edit({dataset:{id: s.id}}));
+  toast(`🎹 Logged ${fmtMin(mins)} from your piano${recog.length ? ` · recognised ${recog.join(', ')}` : ''}. Tap to add details.`, () => ACT.edit({dataset:{id: s.id}}));
   celebrate(before);
 }
 const fmtNotes = n => n >= 10000 ? `${Math.round(n/1000)}k` : n >= 1000 ? `${(n/1000).toFixed(1).replace(/\.0$/,'')}k` : String(n);
@@ -1278,6 +1292,7 @@ function midiCard(){
     ${MIDI.access ? `<div class="small muted" id="midiHeard" style="margin-bottom:8px">${heardText()}</div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Connect your piano with a USB cable (or Bluetooth MIDI). When you start playing, Keystreak starts a session on its own, and logs it after a quiet spell.</div>
     <div class="row wrap">${MIDI.access ? `<button class="btn ghost" data-act="midiOff">Disconnect</button>` : `<button class="btn primary" data-act="midiOn">Connect piano</button>`}</div>
+    ${MIDI.out ? `<div class="set-row" style="margin-top:8px"><div><b>Play sounds on my piano</b><div class="small muted">Recordings, ear training and on-screen keys play through ${esc(MIDI.out.name || 'the piano')} instead of the app’s built-in sound</div></div><input type="checkbox" data-set="midiSound" ${S.settings.midiSound !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>` : ''}
     <div class="set-row" style="margin-top:8px"><div><b>Log automatically when I play</b><div class="small muted">Off: notes are only counted during the timer</div></div><input type="checkbox" data-set="midiAuto" ${s.midiAuto ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>
     <div class="set-row"><div><b>End after silence of</b><div class="small muted">Then the session is logged</div></div><div class="stepper"><button class="btn icon" data-act="step" data-k="midiIdle" data-d="-1">−</button><b>${s.midiIdle} min</b><button class="btn icon" data-act="step" data-k="midiIdle" data-d="1">+</button></div></div>
     <div class="tiny muted" style="margin-top:8px">Keep Keystreak open on screen while you play; phones pause apps in the background.</div>
@@ -1335,7 +1350,9 @@ function recFinish(sessId, sessMs){
   const r = MIDI.rec; MIDI.rec = null; IDB.del('current');
   if (!r || !r.ev.some(e => e[1] === 1)) return null;
   IDB.set(sessId, {start: r.start, ev: r.ev});
-  return computeInsights(r.ev, r.timing, sessMs);
+  const ins = computeInsights(r.ev, r.timing, sessMs);
+  if (ins) { try { ins.guess = recognise(r.ev); } catch(e){} }
+  return ins;
 }
 function recDiscard(){ MIDI.rec = null; IDB.del('current'); }
 
@@ -1414,11 +1431,27 @@ function recNotes(ev){ // pair note-on/off, holding notes while the sustain peda
   [...Object.values(open), ...held].forEach(x => { x.end = Math.max(x.start + 300, last); notes.push(x); });
   return notes.sort((a,b) => a.start - b.start);
 }
-function playStop(){ clearInterval(PLAY.iv); PLAY.iv = null; if (PLAY.out) { try { PLAY.out.gain.setTargetAtTime(0, MET.ctx.currentTime, 0.05); } catch(e){} } PLAY.out = null; PLAY.id = null; const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('play')} Play`; }
+function playStop(){ clearInterval(PLAY.iv); PLAY.iv = null;
+  if (PLAY.midi) { PLAY.midi = false; try { MIDI.out.clear && MIDI.out.clear(); } catch(e){} midiSend([0xB0, 64, 0]); midiSend([0xB0, 123, 0]); } // pedal up, all notes off
+  if (PLAY.out) { try { PLAY.out.gain.setTargetAtTime(0, MET.ctx.currentTime, 0.05); } catch(e){} } PLAY.out = null; PLAY.id = null; const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('play')} Play`; }
 async function playRec(id){
   if (PLAY.id === id) return playStop();
   playStop();
   const rec = await IDB.get(id); if (!rec) return toast('This recording isn’t on this device');
+  if (pianoSound()) {
+    const ev = rec.ev.slice().sort((a, b) => a[0] - b[0]), first = (ev.find(e => e[1] === 1) || [0])[0], t0 = performance.now() + 250;
+    let i = 0; PLAY.id = id; PLAY.midi = true;
+    const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('stop')} Stop`;
+    const tick = () => {
+      const horizon = performance.now() + 1200;
+      while (i < ev.length && t0 + ev[i][0] - first < horizon) {
+        const [t, type, n, v] = ev[i++], at = Math.max(performance.now(), t0 + t - first);
+        if (type === 1) { MIDI.sentAt[n] = at; midiSend([0x90, n, v], at); } else if (type === 0) midiSend([0x80, n, 0], at); else midiSend([0xB0, 64, v], at);
+      }
+      if (i >= ev.length && performance.now() > t0 + ev[ev.length - 1][0] - first + 600) playStop();
+    };
+    tick(); PLAY.iv = setInterval(tick, 200); return;
+  }
   audioUnlock();
   const c = MET.ctx, notes = recNotes(rec.ev), t0 = c.currentTime + 0.2, first = notes.length ? notes[0].start : 0;
   const out = c.createGain(); out.gain.value = 0.32; out.connect(c.destination);
@@ -1552,6 +1585,7 @@ const rnd = n => Math.floor(Math.random() * n);
 const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
 
 function synthNote(n, v = 90, when = 0, dur = 0.6){
+  if (pianoSound()) return pianoNote(n, v, when * 1000 + 20, dur * 1000); // play it on the piano itself
   audioUnlock();
   const c = MET.ctx, s = c.currentTime + 0.02 + when, f = 440 * Math.pow(2, (n - 69) / 12), g = c.createGain(), amp = 0.1 + v / 127 * 0.4;
   g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
@@ -1602,7 +1636,15 @@ function trClose(){
     toast(`🎯 Logged ${fmtMin(mins)} of training`); celebrate(before);
   } else render();
 }
-const trRender = () => { const el = document.getElementById('trRoot'); if (el) el.innerHTML = TR.open ? trainerHTML() : ''; };
+// Refresh a full-screen view in place: keep its scroll position and don't replay the entrance animation.
+function swapView(root, html){
+  if (!root) return;
+  const old = root.querySelector('.pm'), top = old ? old.scrollTop : 0;
+  root.innerHTML = html;
+  const nw = root.querySelector('.pm');
+  if (nw && old) { nw.classList.add('still'); nw.scrollTop = top; }
+}
+const trRender = () => swapView(document.getElementById('trRoot'), TR.open ? trainerHTML() : '');
 function trGo(screen, d){ TR.screen = screen; TR.d = d || null; trRender(); }
 function trFlash(d, n, ok){ d.flash = {n, ok}; clearTimeout(TR.ft); TR.ft = setTimeout(() => { if (TR.d === d) { d.flash = null; trRender(); } }, 350); }
 function trSave(result){
@@ -1898,6 +1940,126 @@ const TR_ACT = {
   trKey: () => {},
   noteNames: el => { S.settings.noteNames = el.dataset.v; S.settingsUpdated = Date.now(); save(); render(); }, // handled on pointerdown for instant response
 };
+
+/* ============ piece recognition ============ */
+// Learns a compact melody fingerprint per piece from sessions you saved with exactly one piece,
+// then recognises pieces (and scale practice) in new piano recordings. Fingerprints live on the
+// piece record ({fp}) and sync; recordings stay on the device.
+const FP_GRAMS = 250, CHUNK = 40, GAP_MS = 4000;
+// one note per onset: notes starting within 40 ms are a chord, keep its top note (usually the melody)
+function melodyOf(ev){
+  const out = []; let cl = null;
+  for (const [t, type, n] of ev.filter(e => e[1] === 1).sort((a, b) => a[0] - b[0])) {
+    if (cl && t - cl.t < 40) cl.n = Math.max(cl.n, n); else { cl = {t, n}; out.push(cl); }
+  }
+  return out;
+}
+// split at pauses, then into chunks of up to 40 notes so mixed playing is judged piece by piece
+function chunksOf(mel){
+  const out = []; let cur = [];
+  const flush = () => { for (let i = 0; i < cur.length; i += CHUNK) { const c = cur.slice(i, i + CHUNK); if (c.length >= 12) out.push(c); else if (out.length && i) out[out.length-1].push(...c); } cur = []; };
+  for (const x of mel) { if (cur.length && x.t - cur[cur.length-1].t > GAP_MS) flush(); cur.push(x); }
+  flush();
+  return out;
+}
+// 4 consecutive melodic steps (in semitones): independent of tempo
+function gramsOf(mel){
+  const g = {};
+  for (let i = 0; i + 4 < mel.length; i++) {
+    const k = [1,2,3,4].map(j => Math.max(-24, Math.min(24, mel[i+j].n - mel[i+j-1].n))).join(',');
+    g[k] = (g[k] || 0) + 1;
+  }
+  return g;
+}
+const pcHist = mel => { const h = new Array(12).fill(0); mel.forEach(x => h[x.n % 12]++); return h; };
+const cosine = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] ** 2; y += b[i] ** 2; } return x && y ? d / Math.sqrt(x * y) : 0; };
+// scales run in one direction for a long stretch; stepwise melodies (Ode to Joy, Twinkle) turn around every few notes
+function isScaleLike(mel){
+  const d = mel.slice(1).map((x, i) => x.n - mel[i].n), moving = d.filter(x => x !== 0);
+  if (moving.length < 8) return false;
+  const steps = moving.filter(x => Math.abs(x) <= 2).length / moving.length;
+  let run = 1, best = 1;
+  for (let i = 0; i < d.length; i++) {
+    const ok = d[i] !== 0 && Math.abs(d[i]) <= 2 && i > 0 && Math.sign(d[i]) === Math.sign(d[i-1]);
+    run = ok ? run + 1 : (d[i] !== 0 && Math.abs(d[i]) <= 2 ? 2 : 1); best = Math.max(best, run);
+  }
+  return steps >= 0.8 && best >= 7;
+}
+const chunkMin = c => Math.max(0.05, (c[c.length-1].t - c[0].t) / 60000 + 0.02);
+
+function learnPiece(name, ev, sessId){
+  const chunks = chunksOf(melodyOf(ev)).filter(c => !isScaleLike(c));
+  if (!chunks.length) return false;
+  const r = pieceRec(name), fp = r.fp || {g: {}, pc: new Array(12).fill(0), n: 0, from: []};
+  if (fp.from.includes(sessId)) return false;
+  for (const c of chunks) {
+    for (const [k, v] of Object.entries(gramsOf(c))) fp.g[k] = (fp.g[k] || 0) + v;
+    pcHist(c).forEach((v, i) => fp.pc[i] += v);
+    fp.n += c.length;
+  }
+  fp.g = Object.fromEntries(Object.entries(fp.g).sort((a, b) => b[1] - a[1]).slice(0, FP_GRAMS));
+  fp.from = [...fp.from, sessId].slice(-50);
+  r.fp = fp; r.updated = Date.now();
+  return true;
+}
+function recognise(ev){
+  const pieces = S.pieces.filter(p => p.fp && p.fp.n >= 20 && p.status !== 'shelved');
+  const P = pieces.length, df = {};
+  pieces.forEach(p => Object.keys(p.fp.g).forEach(k => df[k] = (df[k] || 0) + 1));
+  const idf = k => Math.log((P + 1) / ((df[k] || 0) + 0.5)); // patterns shared by many pieces count less
+  const found = {}; let scales = 0, unknown = 0;
+  for (const c of chunksOf(melodyOf(ev))) {
+    const mins = chunkMin(c);
+    if (isScaleLike(c)) { scales += mins; continue; }
+    if (!P) { unknown += mins; continue; }
+    const g = gramsOf(c), h = pcHist(c);
+    let tot = 0; for (const [k, v] of Object.entries(g)) tot += v * idf(k);
+    const ranked = pieces.map(p => {
+      let hit = 0; for (const [k, v] of Object.entries(g)) if (p.fp.g[k]) hit += v * idf(k);
+      return {name: p.name, score: (hit / (tot || 1)) * (0.6 + 0.4 * cosine(h, p.fp.pc))};
+    }).sort((a, b) => b.score - a.score);
+    const [best, second] = ranked;
+    if (best.score >= 0.32 && (!second || best.score - second.score >= 0.08)) found[best.name] = (found[best.name] || 0) + mins;
+    else unknown += mins;
+  }
+  const r1 = x => Math.round(x * 10) / 10;
+  return {pieces: Object.entries(found).filter(([, m]) => m >= 0.2).map(([name, min]) => ({name, min: r1(min)})).sort((a, b) => b.min - a.min),
+    scales: r1(scales), unknown: r1(unknown)};
+}
+// after a piano session: tag what was recognised (never removes what you chose)
+function applyGuess(s, guess){
+  if (!guess) return [];
+  const have = new Set((s.pieces || []).map(pkey)), added = [];
+  for (const g of guess.pieces) if (!have.has(pkey(g.name))) { s.pieces = [...(s.pieces || []), g.name]; added.push(g.name); }
+  const sf = S.settings.focus.find(f => f.toLowerCase() === 'scales');
+  if (guess.scales >= 1 && sf && !(s.focus || []).includes(sf)) s.focus = [...(s.focus || []), sf];
+  if (added.length) s.recognised = added;
+  return added;
+}
+const guessLine = g => {
+  const bits = g.pieces.map(p => `<b>${esc(p.name)}</b> (${fmtActive(p.min)})`);
+  if (g.scales >= 0.5) bits.push(`scales (${fmtActive(g.scales)})`);
+  return bits.length ? `✨ Recognised from your playing: ${bits.join(', ')}. Untick anything that’s wrong.` : '';
+};
+// learn from a saved session that has a recording and exactly one piece
+async function learnFromSession(s){
+  if (!s || !s.ins || (s.pieces || []).length !== 1) return false;
+  const rec = await IDB.get(s.id); if (!rec) return false;
+  const ok = learnPiece(s.pieces[0], rec.ev, s.id);
+  if (ok) save();
+  return ok;
+}
+async function learnBacklog(){ // e.g. sessions tagged before recognition existed
+  let n = 0;
+  for (const s of S.sessions.slice().reverse()) {
+    if (n >= 30) break;
+    if (!s.ins || (s.pieces || []).length !== 1) continue;
+    const p = S.pieces.find(x => pkey(x.name) === pkey(s.pieces[0]));
+    if (p?.fp?.from?.includes(s.id)) continue;
+    if (await learnFromSession(s)) n++;
+  }
+  return n;
+}
 
 /* ============ UI state ============ */
 let tab = 'today';
@@ -2284,7 +2446,7 @@ function logSheet(sess){
   openSheet(`
     <div class="row between" style="margin-bottom:14px"><h2>${isNew?'Log practice':'Edit session'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
     <div class="stack">
-      ${sess.ins ? `<div class="nudge small">${insightsSummary(sess.ins, sess.minutes)}</div>` : ''}
+      ${sess.ins ? `<div class="nudge small">${insightsSummary(sess.ins, sess.minutes)}${sess.ins.guess && guessLine(sess.ins.guess) ? `<br>${guessLine(sess.ins.guess)}` : ''}</div>` : ''}
       <label class="f">Date <input type="date" id="f-date" value="${sess.date}" max="${key(today())}"></label>
       <div><div class="lbl">Minutes</div>
         <div class="minutes"><button class="btn" data-act="minAdj" data-d="-5">−5</button><input id="f-min" type="number" inputmode="numeric" min="1" max="600" value="${sess.minutes}"><button class="btn" data-act="minAdj" data-d="5">+5</button></div></div>
@@ -2470,7 +2632,7 @@ const ACT = {
     const sess = newSession(key(new Date(start)), mins, start);
     sess.bpm = T.bpm || null;
     if (T.notes) sess.notes = T.notes;
-    const ins = recFinish(sess.id, mins * 60000); if (ins) sess.ins = ins;
+    const ins = recFinish(sess.id, mins * 60000); if (ins) { sess.ins = ins; applyGuess(sess, ins.guess); }
     if (T.auto) sess.auto = true;
     if (r) { // fill the log from the blocks you actually reached
       const reached = r.blocks.slice(0, Math.min(r.idx + 1, r.blocks.length));
@@ -2582,6 +2744,7 @@ const ACT = {
     for (const s of S.sessions) if ((s.pieces||[]).some(n => pkey(n) === p.key)) { s.pieces = s.pieces.map(n => pkey(n) === p.key ? name : n); s.updated = now; }
     save(); render(); pieceSheet(pkey(name)); toast('Renamed');
   },
+  pForget: el => { const r = S.pieces.find(p => pkey(p.name) === el.dataset.k); if (r && confirm(`Forget what Keystreak learned about ${r.name}?`)) { delete r.fp; r.updated = Date.now(); save(); pieceSheet(el.dataset.k); } },
   pRemove: el => {
     const r = S.pieces.find(p => pkey(p.name) === el.dataset.k); if (!r) return closeSheet();
     if (!confirm(`Remove ${r.name} from your pieces?`)) return;
@@ -2631,6 +2794,7 @@ const ACT = {
     if (i >= 0) S.sessions[i] = s; else S.sessions.push(s);
     sortSessions(S.sessions);
     save(); closeSheet(); render(); celebrate(before);
+    learnFromSession(s);
   },
   delSession: () => {
     if (!confirm('Delete this session? This can’t be undone.')) return;
@@ -2811,8 +2975,8 @@ function render(scrollTop){
   </div>`;
   document.getElementById('view').innerHTML = VIEWS[tab]();
   const pm = S.timer && !pmHidden;
-  document.getElementById('pmRoot').innerHTML = S.timer ? (pm ? practiceHTML() : pillHTML()) : '';
-  document.getElementById('trRoot').innerHTML = TR.open ? trainerHTML() : '';
+  swapView(document.getElementById('pmRoot'), S.timer ? (pm ? practiceHTML() : pillHTML()) : '');
+  swapView(document.getElementById('trRoot'), TR.open ? trainerHTML() : '');
   document.body.classList.toggle('pm-open', !!pm || TR.open);
   if (S.timer) routineTick();
   const hs = document.getElementById('heatScroll');
@@ -2827,6 +2991,7 @@ if (S.timer) keepAwake(true);
 syncNow().then(pushRefresh);
 try { if (midiSupported() && localStorage.getItem(MIDI_LS)) midiConnect(false); } catch(e){}
 recRestore();
+setTimeout(() => learnBacklog(), 3000);
 IDB.keys().then(ks => { const ids = new Set(S.sessions.map(s => s.id)); (ks || []).forEach(k => { if (k !== 'current' && !ids.has(k)) IDB.del(k); }); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
