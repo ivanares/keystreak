@@ -246,6 +246,21 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .linkish{background:none;border:0;padding:2px 0;color:var(--accent);font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
 .sheet-page.pdf-lazy{background:repeating-linear-gradient(180deg,#fff 0 22px,#f1f1f1 22px 23px)}
 .sheet-pages{touch-action:pan-x pan-y}
+#sheetPage.flash::after{content:attr(data-arrow);margin-left:6px;color:var(--accent);font-weight:800;animation:pedalFlash .7s ease-out forwards}
+@keyframes pedalFlash{from{opacity:1}to{opacity:0}}
+.pm-paused{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:color-mix(in srgb,var(--accent) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;padding:10px 12px;font-size:14px}
+.pm-paused span{flex:1;min-width:160px}
+.pm-change{padding:6px 10px;font-size:13px;white-space:nowrap}
+.pm-piece{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.pm-piece .btn{padding:7px 12px;white-space:nowrap}
+.pick-list{display:grid;gap:6px}
+.pick-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface2);border:1px solid transparent;border-radius:12px;padding:10px 12px;color:var(--text);font:inherit;cursor:pointer}
+.pick-row.on{border-color:var(--accent)}
+.pick-main{display:grid;flex:1;min-width:0}
+.pick-main b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scroll-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.scroll-speed{display:grid;justify-items:center;min-width:76px;line-height:1.1}
+[hidden]{display:none!important} /* buttons styled inline-flex would otherwise ignore it */
 .zoom-chip{padding:5px 10px;font-size:12px}
 .ink-write{padding:7px 14px;font-size:14px;border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 .sheet-ink{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
@@ -277,6 +292,9 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   .pm-sheet-grid .pm-top{grid-column:1/-1}
   .pm-sheet-col{height:calc(100vh - 70px);height:calc(100dvh - 70px)}
   .pm-sheet-col .sheet-pages{flex:1 1 0;min-height:0;height:auto} /* the music takes what the controls leave */
+  .pm-sheet-grid:has(> .pm-paused) .pm-sheet-col,.pm-sheet-grid:has(> .pm-alert) .pm-sheet-col{height:calc(100dvh - 140px)} /* a banner above: the music gives it room */
+  .pm-sheet-grid:has(> .pm-paused):has(> .pm-alert) .pm-sheet-col{height:calc(100dvh - 210px)}
+  .pm-sheet-grid > .pm-paused{padding:6px 12px}
   .pm-sheet-side{max-height:calc(100dvh - 70px);overflow-y:auto;overflow-x:hidden}
 }
 /* practice view */
@@ -475,7 +493,7 @@ const FLAME = cls => `<svg class="flame ${cls}" viewBox="0 0 24 24"><path fill="
 /* ============ state ============ */
 const LS = 'keystreak.v1';
 const DEFAULT_FOCUS = ['Scales','Technique','Repertoire','Sight-reading','Theory','Improv','Ear training'];
-const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3, midiSound:true, sheetFit:'page',
+const DEFAULT_SETTINGS = {name:'', goal:20, rest:1, minDay:5, focus:DEFAULT_FOCUS.slice(), theme:'auto', metBpm:80, metBeats:4, remindTime:'18:00', remindLast:'21:30', midiAuto:true, midiIdle:3, midiSound:true, pedalTurn:'off', sheetFit:'page',
   noteNames: /^(es|fr|it|pt|ca|gl|ro)\b/i.test(navigator.language || '') ? 'solfege' : 'letters', noteBoth:false};
 // sessions carry `updated` (ms); deletions leave a tombstone in `deleted` so they propagate between devices.
 // pieces: [{id, name, status:'learning'|'polishing'|'ready'|'shelved', target:bpm|null, history:[{s,d}], updated}]
@@ -1060,7 +1078,7 @@ function pieceSheet(key){
         <div class="kpi"><div class="l">Time</div><div class="v">${fmtMin(p.minutes)}</div></div>
         <div class="kpi"><div class="l">Sessions</div><div class="v">${p.sessions}</div></div>
         <div class="kpi"><div class="l">Last played</div><div class="v" style="font-size:20px">${p.last ? agoDays(p.idle) : '—'}</div></div>
-        <div class="kpi"><div class="l">Best tempo</div><div class="v">${p.best ? '♩ '+p.best : '—'}</div></div>
+        <div class="kpi"><div class="l">Best tempo</div><div class="v">${p.best ? '♩ '+p.best : '—'}</div>${p.rec && p.rec.lastBpm ? `<div class="tiny muted">Metronome starts at ♩ ${p.rec.lastBpm}</div>` : ''}</div>
       </div>
       <label class="f">Target tempo (BPM) <input type="number" inputmode="numeric" min="20" max="300" value="${p.target||''}" placeholder="e.g. 120" data-ptarget="${esc(p.key)}"></label>
       <div><div class="lbl">Tempo progress</div>
@@ -1244,24 +1262,34 @@ function practiceHTML(){
         ${pianoPill()}<button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
     </div>
     ${pianoAlert()}
+    ${pausedHTML(T)}
     <div class="pm-main">${main}
       ${mins < g ? `<div class="tiny muted pm-goal">Today so far: ${mins} of ${g} min (this session counts when you finish)</div>` : ''}
+      <div class="card pm-card pm-piece"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${T.piece ? `${sheetFiles(pieceByName(T.piece)).length ? '🎼' : '♪'} <b>${esc(T.piece)}</b>` : '<span class="muted">No piece chosen</span>'}</span>${T.piece && sheetFiles(pieceByName(T.piece)).length && T.hideSheet ? '<button class="btn" data-act="pmShowSheet">Show music</button>' : ''}<button class="btn" data-act="pmPiece">${T.piece ? 'Change piece' : 'Choose piece'}</button></div>
       ${piano}
       ${(() => { const withMusic = S.pieces.filter(p => sheetFiles(p).length); return withMusic.length ? `<div class="card pm-card"><div class="lbl">🎼 Show sheet music</div><div class="chips compact">${withMusic.map(p => `<button class="chip" data-act="pmSheet" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div></div>` : ''; })()}</div>
     <div class="pm-side">
       <div class="card pm-card">${metronomeHTML()}</div>
       <div class="pm-actions">
         ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
+        <button class="btn big" data-act="${T.paused ? 'timerResume' : 'timerPause'}">${T.paused ? '▶ Resume' : '⏸ Pause'}</button>
         <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
         <button class="btn ghost" data-act="timerCancel">Discard</button>
       </div>
     </div>
   </div></div>`;
 }
+const sheetNavHTML = () => `<div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage" ${INK.on ? 'hidden' : ''}></span><button class="btn ghost zoom-chip" id="sheetZoom" data-act="sheetZoomReset" ${SHEET.zoom > 1.02 ? '' : 'hidden'}>🔍 ${(SHEET.zoom || 1).toFixed(1)}× · Reset</button><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
+        ${INK.on || SCROLL.on ? '' : `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="sheetFit">${S.settings.sheetFit === 'page' ? 'Fit width' : 'Whole page'}</button>`}${scrollNavHTML()}${inkBarHTML()}</div>`;
+function sheetNavUpdate(){ // just the controls: the music (and your place in it) stays exactly where it is
+  const el = document.querySelector('.sheet-nav'); if (!el) return render();
+  const t = document.createElement('div'); t.innerHTML = sheetNavHTML(); el.replaceWith(t.firstElementChild);
+  inkApply(); sheetPageLabel(); sheetZoomLabel();
+  const box = document.getElementById('sheetSlot'); if (box) box.querySelectorAll('.sheet-pg').forEach(pg => { if (pg.dataset.live === '1') inkFit(pg, true); });
+}
 const sheetColHTML = () => `<div class="pm-sheet-col">
       <div id="sheetSlot" class="sheet-pages"></div>
-      <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage" ${INK.on ? 'hidden' : ''}></span><button class="btn ghost zoom-chip" id="sheetZoom" data-act="sheetZoomReset" ${SHEET.zoom > 1.02 ? '' : 'hidden'}>🔍 ${(SHEET.zoom || 1).toFixed(1)}× · Reset</button><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
-        ${INK.on ? '' : `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="sheetFit">${S.settings.sheetFit === 'page' ? 'Fit width' : 'Whole page'}</button>`}${inkBarHTML()}</div>
+      ${sheetNavHTML()}
     </div>`;
 let VIEWER = null; // a piece's music open outside a session
 function viewerHTML(){
@@ -1283,10 +1311,12 @@ function practiceSheetHTML(){
     <div class="pm-top">
       <span class="row" style="gap:8px;min-width:0"><span class="pulse"></span><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(name)}</b> <span class="muted">· ${label}</span></span></span>
       <span class="row" style="gap:6px"><b class="small" data-elapsed>00:00</b>
+        <button class="btn ghost pm-change" data-act="pmPiece" title="Change piece">🎼 Change</button>
         <button class="btn icon ghost" data-act="sheetHide" aria-label="Hide sheet music" title="Hide sheet music">${icon('x')}</button>
         ${pianoPill()}<button class="btn icon ghost" data-act="pmHide" aria-label="Minimise practice view" title="Minimise">${icon('down')}</button></span>
     </div>
     ${pianoAlert().replace('class="pm-alert"', 'class="pm-alert" style="grid-column:1/-1"')}
+    ${pausedHTML(T)}
     ${sheetColHTML()}
     <div class="pm-sheet-side">
       ${r ? `<div class="card pm-card">${routineMainHTML()}</div>` : ''}
@@ -1294,13 +1324,14 @@ function practiceSheetHTML(){
       <div class="card pm-card">${metronomeHTML()}</div>
       <div class="pm-actions">
         ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
+        <button class="btn big" data-act="${T.paused ? 'timerResume' : 'timerPause'}">${T.paused ? '▶ Resume' : '⏸ Pause'}</button>
         <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
         <button class="btn ghost" data-act="timerCancel">Discard</button>
       </div>
     </div>
   </div></div>`;
 }
-const pillHTML = () => `<button class="pm-pill" data-act="pmOpen"><span class="pulse"></span><span>${S.timer.auto ? 'Listening' : 'Practicing'}</span><b data-elapsed>00:00</b><span class="muted">Open ›</span></button>`;
+const pillHTML = () => `<button class="pm-pill" data-act="pmOpen">${S.timer.paused ? '⏸' : '<span class="pulse"></span>'}<span>${S.timer.paused ? 'Paused' : S.timer.auto ? 'Listening' : 'Practicing'}</span><b data-elapsed>00:00</b><span class="muted">Open ›</span></button>`;
 
 function audioUnlock(){ // must run inside a tap so phones allow sound later
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
@@ -1328,7 +1359,7 @@ function applyBlock(){ // tempo blocks start the metronome; others stop it if we
 }
 function routineEnd(r){ return r.blockStart + r.blocks[r.idx].minutes*60000 + (r.extra||0); }
 function routineTick(){
-  const r = S.timer?.routine; if (!r) return;
+  const r = S.timer?.routine; if (!r || S.timer.paused) return;
   let moved = false;
   while (r.idx < r.blocks.length && Date.now() >= routineEnd(r)) { r.blockStart = routineEnd(r); r.idx++; r.extra = 0; moved = true; }
   if (moved) {
@@ -1467,8 +1498,27 @@ function pianoNote(n, v, whenMs, durMs){
   MIDI.sentAt[n] = t; midiSend([0x90, n, Math.max(1, Math.min(127, Math.round(v)))], t); midiSend([0x80, n, 0], t + durMs);
 }
 const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length ? `Connected: ${MIDI.names.join(', ')}` : 'Waiting for a piano. Plug it in or switch it on.';
+// Which pedal turns pages: the left (soft, CC 67) or middle (sostenuto, CC 66) one. Tap = next page, hold = previous page.
+const PEDAL_CC = {soft: 67, sost: 66};
+function pedalTurn(v){
+  const box = document.querySelector('#pmRoot #sheetSlot'); if (!box) return false;
+  const down = v >= 64;
+  if (down && !MIDI.pedalDown) {
+    MIDI.pedalDown = true; MIDI.pedalHeld = false;
+    clearTimeout(MIDI.pedalT); MIDI.pedalT = setTimeout(() => { MIDI.pedalHeld = true; sheetTurn(-1); pedalFlash('◀'); }, 600);
+  } else if (!down && MIDI.pedalDown) {
+    MIDI.pedalDown = false; clearTimeout(MIDI.pedalT);
+    if (!MIDI.pedalHeld) { sheetTurn(1); pedalFlash('▶'); }
+  }
+  return true;
+}
+function pedalFlash(arrow){ // a short sign that the pedal was heard
+  const el = document.getElementById('sheetPage'); if (!el || el.hidden) return;
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); el.dataset.arrow = arrow;
+}
 function midiMsg(e){
   const [st, n, v] = e.data, type = st & 0xf0;
+  if (type === 0xB0 && PEDAL_CC[S.settings.pedalTurn] === n && !PLAY.midi && pedalTurn(v)) return; // used to turn the page, not recorded
   const perfT = e.timeStamp || performance.now(), epoch = Date.now() - (performance.now() - perfT);
   if (PLAY.midi) return; // a recording is playing on the piano: that's not you
   if (type === 0x90 && v > 0 && MIDI.sentAt[n] !== undefined && Math.abs(perfT - MIDI.sentAt[n]) < 250) return; // our own note echoed back
@@ -1512,9 +1562,11 @@ function midiNote(t, n, v, perfT){
     if (!S.settings.midiAuto) return;
     if (midiHold(t)) return; // just finished a session: ask instead of starting
     S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
+    if (VIEWER) { setTimerPiece(VIEWER); VIEWER = null; } // you were reading this piece's music: keep it
     keepAwake(true); saveLocal(); pmHidden = false; render();
     toast('🎹 Playing detected. Logging your practice.');
   }
+  if (S.timer.paused) { timerResume(true); toast('▶ Welcome back: resumed'); }
   S.timer.notes = (S.timer.notes || 0) + 1; S.timer.lastNote = t;
   if (n !== undefined) { recPush(t, 1, n, v); timingSample(perfT ?? performance.now()); }
   if (t - MIDI.lastSave > 5000) { MIDI.lastSave = t; saveLocal(); }
@@ -1522,16 +1574,18 @@ function midiNote(t, n, v, perfT){
 }
 // Ends an automatic session after a quiet spell, timed to the last note, not to now.
 function midiIdleCheck(){
-  const T = S.timer; if (!T || !T.auto) return;
+  const T = S.timer; if (!T || !T.auto || T.paused) return; // paused: never ends on its own
   if (Date.now() - T.lastNote < S.settings.midiIdle * 60000) return;
-  const mins = Math.round((T.lastNote - T.start) / 60000);
+  const mins = Math.round((T.lastNote - T.start - (T.pausedMs || 0)) / 60000);
   S.timer = null; keepAwake(false); midiEnded();
   if (mins < 1) { recDiscard(); saveLocal(); return render(); } // just a few stray notes
   const before = compute();
   const s = newSession(key(new Date(T.start)), mins, T.start);
   Object.assign(s, {focus: [], notes: T.notes, bpm: T.bpm || null, auto: true, updated: Date.now()});
   const ins = recFinish(s.id, mins * 60000); if (ins) s.ins = ins;
+  const tp = timerPieces(T, mins); if (tp.pieces.length) s.pieces = tp.pieces; if (tp.pieceMin) s.pieceMin = tp.pieceMin;
   const recog = ins ? applyGuess(s, ins.guess) : [];
+  if (s.pieceMin) while (s.pieceMin.length < s.pieces.length) s.pieceMin.push(0);
   S.sessions.push(s); sortSessions(S.sessions); save(); render();
   toast(`🎹 Logged ${fmtMin(mins)} from your piano${recog.length ? ` · recognised ${recog.join(', ')}` : ''}. Tap to add details.`, () => ACT.edit({dataset:{id: s.id}}));
   celebrate(before);
@@ -1546,6 +1600,8 @@ function midiCard(){
     <div class="small muted" style="margin-bottom:10px">Connect your piano with a USB cable (or Bluetooth MIDI). When you start playing, Keystreak starts a session on its own, and logs it after a quiet spell.</div>
     <div class="row wrap">${MIDI.access ? `<button class="btn ghost" data-act="midiOff">Disconnect</button>` : `<button class="btn primary" data-act="midiOn">Connect piano</button>`}</div>
     ${MIDI.out ? `<div class="set-row" style="margin-top:8px"><div><b>Play sounds on my piano</b><div class="small muted">Recordings, ear training and on-screen keys play through ${esc(MIDI.out.name || 'the piano')} instead of the app’s built-in sound</div></div><input type="checkbox" data-set="midiSound" ${S.settings.midiSound !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>` : ''}
+    <div class="set-row" style="margin-top:8px"><div><b>Turn pages with a pedal</b><div class="small muted">While sheet music is open: tap the pedal for the next page, hold it to go back</div></div>
+      <select data-set="pedalTurn" aria-label="Pedal that turns pages" style="width:auto"><option value="off" ${s.pedalTurn === 'off' || !s.pedalTurn ? 'selected' : ''}>Off</option><option value="soft" ${s.pedalTurn === 'soft' ? 'selected' : ''}>Left pedal</option><option value="sost" ${s.pedalTurn === 'sost' ? 'selected' : ''}>Middle pedal</option></select></div>
     <div class="set-row" style="margin-top:8px"><div><b>Log automatically when I play</b><div class="small muted">Off: notes are only counted during the timer</div></div><input type="checkbox" data-set="midiAuto" ${s.midiAuto ? 'checked' : ''} style="width:24px;height:24px;accent-color:var(--accent)"></div>
     <div class="set-row"><div><b>End after silence of</b><div class="small muted">Then the session is logged</div></div><div class="stepper"><button class="btn icon" data-act="step" data-k="midiIdle" data-d="-1">−</button><b>${s.midiIdle} min</b><button class="btn icon" data-act="step" data-k="midiIdle" data-d="1">+</button></div></div>
     <div class="tiny muted" style="margin-top:8px">Keep Keystreak open on screen while you play; phones pause apps in the background.</div>
@@ -2582,7 +2638,7 @@ const inLibrary = name => PIECE_LIBRARY.find(([n]) => normName(name).includes(no
 /* ============ sheet music ============ */
 // Files live in your private data repo (sheets/<piece id>/…) and are cached on each device.
 // Without sync they stay on the device that added them.
-const SHEET = {key: null, el: null, width: 0, scroll: 0, zoom: 1, pinching: false};
+const SHEET = {key: null, el: null, width: 0, scroll: 0, scrollX: 0, zoom: 1, pinching: false};
 const sheetFiles = p => (p && p.sheet && p.sheet.files) || [];
 const pieceByName = name => S.pieces.find(p => pkey(p.name) === pkey(name));
 const bytesToB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
@@ -2677,7 +2733,7 @@ async function buildSheetEl(p, width){
       const [from, to] = pdfRange(f), vp1 = (await doc.getPage(from)).getViewport({scale: 1}), aspect = vp1.height / vp1.width;
       for (let i = from; i <= to; i++) {
         const c = document.createElement('canvas'); c.className = 'sheet-page pdf-lazy'; c.width = 100; c.height = Math.round(100 * aspect);
-        c._pdf = {doc, n: i, width, state: 'idle'};
+        c._pdf = {doc, n: i, width, state: 'idle'}; c.style.aspectRatio = `${vp1.width} / ${vp1.height}`;
         addPage(c, f.id, i);
       }
     } else {
@@ -2688,7 +2744,7 @@ async function buildSheetEl(p, width){
   }
   if (!wrap.children.length) wrap.innerHTML = '<div class="small muted" style="padding:20px">No pages to show.</div>';
   let liveT = null;
-  wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; sheetPageLabel(); if (!liveT) liveT = setTimeout(() => { liveT = null; sheetLive(wrap); }, 60); }, {passive: true});
+  wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; SHEET.scrollX = wrap.scrollLeft; sheetPageLabel(); if (!liveT) liveT = setTimeout(() => { liveT = null; sheetLive(wrap); }, 60); }, {passive: true});
   inkWire(wrap); sheetPinchWire(wrap);
   return wrap;
 }
@@ -2806,7 +2862,8 @@ function inkWire(wrap){
   };
   wrap.addEventListener('pointerdown', e => {
     const cv = e.target.closest && e.target.closest('.sheet-ink'); if (!INK.on || !cv) return;
-    if (e.pointerType === 'pen') INK.stylus = true;
+    if (e.pointerType === 'pen') { INK.stylus = true; INK.penDown = true; }
+    if (e.pointerType === 'touch' && (INK.penDown || performance.now() - (INK.penUp || 0) < 800)) return; // your hand resting while you write
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
     const fingers = [...pts.values()].filter(q => q.type === 'touch').length;
     if (e.pointerType === 'touch' && (fingers >= 2 || INK.stylus)) { // two fingers: pinch / scroll (handled by the zoom); with a stylus, one finger scrolls
@@ -2825,7 +2882,7 @@ function inkWire(wrap){
   wrap.addEventListener('pointermove', e => {
     if (!INK.on) return;
     const q = pts.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; }
-    if (e.pointerType === 'touch' && [...pts.values()].filter(t => t.type === 'touch').length >= 2) return; // the pinch has it
+    if (e.pointerType === 'touch' && (!pts.has(e.pointerId) || [...pts.values()].filter(t => t.type === 'touch').length >= 2)) return; // ignored touch, or the pinch has it
     if (pan && e.pointerType === 'touch') { // with a stylus around, one finger scrolls
       wrap.scrollTop -= e.clientY - pan.y; wrap.scrollLeft -= e.clientX - pan.x; pan.y = e.clientY; pan.x = e.clientX; SHEET.scroll = wrap.scrollTop; sheetPageLabel(); if (!SHEET.liveT) SHEET.liveT = setTimeout(() => { SHEET.liveT = null; sheetLive(wrap); }, 80); return;
     }
@@ -2844,6 +2901,7 @@ function inkWire(wrap){
     if (cur.t === 'hi') { inkDraw(cur.pg); const g = cur.cv.getContext('2d'); inkPaint(g, {t: 'hi', c: cur.c, w: cur.w, p: cur.p}, cur.cv.width, cur.cv.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   });
   const up = e => {
+    if (e.pointerType === 'pen') { INK.penDown = false; INK.penUp = performance.now(); }
     pts.delete(e.pointerId);
     if (pan && ![...pts.values()].some(t => t.type === 'touch')) pan = null;
     if (!cur || cur.pointer !== e.pointerId) return;
@@ -2861,7 +2919,7 @@ function inkTextAt(wrap, pg, x, y){
   const cv = pg.querySelector('.sheet-ink'), tw = INK_W.text / (SHEET.zoom || 1), fs = tw * cv.offsetWidth;
   const inp = document.createElement('textarea'); inp.className = 'ink-text'; inp.rows = 1; inp.placeholder = 'Type a note';
   Object.assign(inp.style, {left: (cv.offsetLeft + x * cv.offsetWidth) + 'px', top: (cv.offsetTop + y * cv.offsetHeight) + 'px', fontSize: Math.max(14, fs) + 'px', color: INK.color});
-  pg.appendChild(inp); setTimeout(() => inp.focus(), 0);
+  pg.appendChild(inp); setTimeout(() => inp.focus({preventScroll: true}), 0);
   let done = false;
   const commit = () => {
     if (done) return; done = true; const txt = inp.value.trim().slice(0, 300); inp.remove();
@@ -2929,6 +2987,7 @@ function pdfDraw(c, first){
       const off = document.createElement('canvas'); off.width = Math.floor(vp.width); off.height = Math.floor(vp.height);
       await page.render({canvasContext: off.getContext('2d'), viewport: vp}).promise;
       if (c._pdf.state !== 'drawing') return; // let go while it was drawing
+      c.style.aspectRatio = `${vp1.width} / ${vp1.height}`; // this page's own shape (pages of a book can differ)
       c.width = off.width; c.height = off.height; c.getContext('2d').drawImage(off, 0, 0); off.width = 0;
       c._pdf.state = 'drawn'; c._pdf.z = z; c.classList.remove('pdf-lazy');
       const pg = c.parentNode; if (pg && pg.dataset.live === '1') inkFit(pg);
@@ -2962,7 +3021,7 @@ function sheetZoomLabel(){
 function sheetZoomTo(wrap, z, mx, my){ // mx, my: the point (inside the box) to keep still
   const z0 = SHEET.zoom || 1, cx = (wrap.scrollLeft + mx) / z0, cy = (wrap.scrollTop + my) / z0;
   sheetZoomSet(wrap, Math.max(1, Math.min(ZOOM_MAX, z)));
-  wrap.scrollLeft = cx * SHEET.zoom - mx; wrap.scrollTop = cy * SHEET.zoom - my; SHEET.scroll = wrap.scrollTop;
+  wrap.scrollLeft = cx * SHEET.zoom - mx; wrap.scrollTop = cy * SHEET.zoom - my; SHEET.scroll = wrap.scrollTop; SHEET.scrollX = wrap.scrollLeft;
 }
 function sheetPinchWire(wrap){
   let pin = null;
@@ -2970,6 +3029,7 @@ function sheetPinchWire(wrap){
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
   wrap.addEventListener('touchstart', e => {
     if (e.touches.length !== 2) return;
+    if (INK.on && (INK.penDown || performance.now() - (INK.penUp || 0) < 800)) return; // a palm next to the pen isn't a pinch
     const [mx, my] = mid(e.touches), z0 = SHEET.zoom || 1;
     pin = {d0: dist(e.touches), z0, cx: (wrap.scrollLeft + mx) / z0, cy: (wrap.scrollTop + my) / z0};
     SHEET.pinching = true; wrap.dispatchEvent(new Event('inkcancel'));
@@ -2980,7 +3040,7 @@ function sheetPinchWire(wrap){
     const [mx, my] = mid(e.touches), z = Math.max(1, Math.min(ZOOM_MAX, pin.z0 * dist(e.touches) / pin.d0));
     sheetZoomSet(wrap, z);
     wrap.scrollLeft = pin.cx * z - mx; wrap.scrollTop = pin.cy * z - my; // zoom around the fingers, and follow them as they move
-    SHEET.scroll = wrap.scrollTop; sheetZoomLabel();
+    SHEET.scroll = wrap.scrollTop; SHEET.scrollX = wrap.scrollLeft; sheetZoomLabel();
   }, {passive: false});
   const end = e => { if (pin && e.touches.length < 2) { pin = null; sheetZoomDone(wrap); } };
   wrap.addEventListener('touchend', end); wrap.addEventListener('touchcancel', end);
@@ -3006,7 +3066,7 @@ async function sheetMount(){
   const width = slot.clientWidth || 600, sig = p.id + ':' + sheetFiles(p).map(f => f.id + (f.from ? '@' + f.from + '-' + f.to : '')).join(',');
   if (SHEET.key === sig && SHEET.el && Math.abs(width - SHEET.width) < width * 0.2) {
     SHEET.el.classList.toggle('fit-page', S.settings.sheetFit === 'page');
-    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); sheetZoomLabel(); inkApply(); sheetLive(SHEET.el); inkRedrawAll(SHEET.el); return;
+    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; SHEET.el.scrollLeft = SHEET.scrollX; sheetPageLabel(); sheetZoomLabel(); inkApply(); sheetLive(SHEET.el); inkRedrawAll(SHEET.el); return;
   }
   if (SHEET.building === sig) return; // already on its way: it replaces whatever slot is on screen when ready
   SHEET.key = sig; SHEET.width = width; SHEET.scroll = 0; SHEET.zoom = 1; SHEET.building = sig;
@@ -3707,9 +3767,99 @@ function celebrate(before){
 }
 
 /* ============ timer ============ */
+// Paused time doesn't count: elapsed = time since start minus pauses.
+// The pieces of a session in order, with when (on the session clock) each one started.
+// ---- auto-scroll: the music moves up at your speed; it holds while you touch or write, and continues from where you leave it ----
+const SCROLL = {on: false, run: false, pos: 0, set: -1, last: 0, hold: false, wait: 0};
+const scrollPiece = () => pieceByName(currentSheetPiece());
+const scrollSpeed = () => { const r = scrollPiece(); return (r && r.scrollSpeed) || S.settings.scrollSpeed || 5; }; // % of the screen per second
+function scrollSetSpeed(v){
+  v = Math.max(1, Math.min(30, v)); const r = scrollPiece();
+  if (r) { r.scrollSpeed = v; r.updated = Date.now(); clearTimeout(SCROLL.saveT); SCROLL.saveT = setTimeout(save, 1500); }
+  S.settings.scrollSpeed = v; S.settingsUpdated = Date.now();
+  const el = document.getElementById('scrollSpeed'); if (el) el.textContent = v;
+  const hint = document.getElementById('scrollHint'); if (hint) hint.textContent = scrollHint(v);
+}
+const scrollHint = v => `≈${Math.round(100 / v)} s per screen`;
+function scrollFrame(ts){
+  if (!SCROLL.run) return;
+  const box = document.getElementById('sheetSlot'), dt = Math.min(100, ts - (SCROLL.last || ts)); SCROLL.last = ts;
+  if (box && !SCROLL.hold && !SHEET.pinching && !INK.penDown && !(S.timer && S.timer.paused) && ts >= SCROLL.wait && box.scrollHeight > box.clientHeight) {
+    if (Math.abs(box.scrollTop - SCROLL.set) > 2) SCROLL.pos = box.scrollTop; // you moved it: carry on from there
+    SCROLL.pos += scrollSpeed() * box.clientHeight / 100 * dt / 1000;
+    box.scrollTop = SCROLL.pos; SCROLL.set = box.scrollTop; SHEET.scroll = box.scrollTop;
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) { SCROLL.run = false; sheetNavUpdate(); toast('🏁 End of the music. ⏮ to start again'); return; }
+  }
+  requestAnimationFrame(scrollFrame);
+}
+function scrollStart(lead){
+  const box = document.getElementById('sheetSlot'); if (!box) return;
+  SCROLL.on = true; SCROLL.run = true; SCROLL.pos = box.scrollTop; SCROLL.set = box.scrollTop; SCROLL.last = 0;
+  SCROLL.wait = performance.now() + (lead || 0);
+  requestAnimationFrame(scrollFrame); sheetNavUpdate();
+}
+const scrollStop = () => { SCROLL.run = false; sheetNavUpdate(); };
+// a finger or pen on the music holds the scrolling
+document.addEventListener('pointerdown', e => { if (SCROLL.run && e.target.closest && e.target.closest('#sheetSlot')) SCROLL.hold = true; });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { SCROLL.hold = false; }));
+function scrollNavHTML(){
+  if (INK.on) return '';
+  if (!SCROLL.on) return '<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="scrollOn" title="Scroll the music automatically">⏬ Auto-scroll</button>';
+  const v = scrollSpeed();
+  return `<span class="scroll-bar" role="group" aria-label="Auto-scroll">
+    <button class="ink-tool" data-act="scrollRestart" title="Back to the start" aria-label="Back to the start">⏮</button>
+    <button class="ink-tool ${SCROLL.run ? 'on' : ''}" data-act="scrollToggle" aria-label="${SCROLL.run ? 'Pause scrolling' : 'Start scrolling'}">${SCROLL.run ? '⏸' : '▶'}</button>
+    <button class="ink-tool" data-act="scrollSlower" aria-label="Slower">−</button>
+    <span class="scroll-speed"><b id="scrollSpeed">${v}</b><span class="tiny muted" id="scrollHint">${scrollHint(v)}</span></span>
+    <button class="ink-tool" data-act="scrollFaster" aria-label="Faster">+</button>
+    <button class="ink-tool" data-act="scrollOff" aria-label="Turn off auto-scroll" title="Turn off auto-scroll">✕</button></span>`;
+}
+function setTimerPiece(name){
+  const T = S.timer; if (!T) return;
+  if ((T.piece || null) === (name || null)) { T.hideSheet = false; return; }
+  T.plog = T.plog || (T.piece ? [[T.piece, 0]] : []);
+  T.plog.push([name || null, timerElapsed(T)]);
+  T.piece = name || null; T.hideSheet = false; SCROLL.run = false;
+}
+// what to put in the log: pieces you stayed with for a minute or more, and roughly how long
+function timerPieces(T, mins){
+  const log = T.plog || (T.piece ? [[T.piece, 0]] : []), total = mins * 60000, by = new Map();
+  log.forEach(([n, at], i) => { if (!n) return; const end = i + 1 < log.length ? log[i + 1][1] : total; const k = pkey(n); const o = by.get(k) || {n, ms: 0}; o.ms += Math.max(0, end - at); by.set(k, o); });
+  let list = [...by.values()];
+  const kept = list.filter(o => o.ms >= 60000); list = kept.length ? kept : list.sort((a, b) => b.ms - a.ms).slice(0, 1);
+  if (list.length < 2) return {pieces: list.map(o => o.n)};
+  let pm = list.map(o => Math.max(1, Math.round(o.ms / 60000)));
+  const sum = pm.reduce((a, b) => a + b, 0); if (sum > mins) pm = splitEven(mins, pm);
+  return {pieces: list.map(o => o.n), pieceMin: pm};
+}
+function piecePicker(){
+  const cur = S.timer && S.timer.piece, rank = {learning: 0, polishing: 1, ready: 2, shelved: 3};
+  const list = pieceList().filter(p => p.rec).sort((a, b) => rank[a.status] - rank[b.status] || (b.last || '').localeCompare(a.last || ''));
+  const row = p => `<button class="pick-row ${cur && pkey(cur) === p.key ? 'on' : ''}" data-act="pmPick" data-v="${esc(p.name)}"><span>${sheetFiles(p.rec).length ? '🎼' : '♪'}</span><span class="pick-main"><b>${esc(p.name)}</b>${pieceBy(p) ? `<span class="tiny muted">${esc(pieceBy(p))}</span>` : ''}</span>${cur && pkey(cur) === p.key ? '<span class="tiny muted">now</span>' : ''}</button>`;
+  const active = list.filter(p => p.status !== 'shelved'), shelved = list.filter(p => p.status === 'shelved');
+  openSheet(`<div class="row between" style="margin-bottom:10px"><h2>Change piece</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="small muted" style="margin-bottom:10px">Same session: the time goes to each piece you play.</div>
+    <div class="pick-list">${active.map(row).join('') || '<div class="small muted">No pieces yet. Add them in the Pieces tab.</div>'}
+      ${shelved.length ? `<details><summary class="small muted" style="padding:8px 4px">Shelved (${shelved.length})</summary>${shelved.map(row).join('')}</details>` : ''}
+      ${cur ? '<button class="pick-row" data-act="pmPick" data-v=""><span>✋</span><span class="pick-main"><b>No piece</b><span class="tiny muted">Scales, exercises, free playing</span></span></button>' : ''}</div>`);
+}
+const timerElapsed = T => Math.max(0, (T.paused || Date.now()) - T.start - (T.pausedMs || 0));
+function timerPause(){
+  const T = S.timer; if (!T || T.paused) return;
+  T.paused = Date.now(); T.metWas = MET.playing; if (MET.playing) metStop();
+  saveLocal(); render(); toast('⏸ Paused. The session waits for you');
+}
+function timerResume(quiet){
+  const T = S.timer; if (!T || !T.paused) return;
+  const away = Date.now() - T.paused; T.pausedMs = (T.pausedMs || 0) + away; delete T.paused;
+  if (T.routine) T.routine.blockStart += away; // the block clock waited too
+  T.lastNote = Date.now(); // the quiet spell starts now, not before the break
+  saveLocal(); render(); if (!quiet) toast('▶ Resumed');
+}
+const pausedHTML = T => T.paused ? `<div class="pm-paused" role="status" style="grid-column:1/-1">⏸ <span><b>Paused</b> for <b data-paused>0:00</b>. The clock is stopped; play or tap Resume to carry on.</span><button class="btn primary" data-act="timerResume">▶ Resume</button></div>` : '';
 let wakeLock = null;
 async function keepAwake(on){
-  if (!on && (MET.playing || S.timer)) return; // something still needs the screen on
+  if (!on && (MET.playing || S.timer || VIEWER)) return; // something still needs the screen on
   try {
     if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
     else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
@@ -3718,10 +3868,11 @@ async function keepAwake(on){
 setInterval(() => {
   const els = document.querySelectorAll('#timer, [data-elapsed]');
   if (els.length && S.timer) {
-    const sec = Math.floor((Date.now() - S.timer.start)/1000);
+    const sec = Math.floor(timerElapsed(S.timer)/1000);
     const h = Math.floor(sec/3600), m = Math.floor(sec/60)%60, s = sec%60;
     const txt = (h ? h+':'+pad(m) : pad(m)) + ':' + pad(s); els.forEach(el => el.textContent = txt);
   }
+  if (S.timer && S.timer.paused) { const p = Math.floor((Date.now() - S.timer.paused) / 1000); document.querySelectorAll('[data-paused]').forEach(el => el.textContent = Math.floor(p / 60) + ':' + pad(p % 60)); }
   routineTick();
   midiIdleCheck();
   trTick();
@@ -3779,9 +3930,22 @@ function metDraw(){
   requestAnimationFrame(metDraw);
 }
 // Remember the tempo used during a timed session so it lands on the logged session.
+// remember the tempo you use with a piece; pick it up next time you choose that piece
+function pieceTempoKeep(){
+  const name = S.timer && S.timer.piece; if (!name) return;
+  const r = pieceByName(name); if (!r || r.lastBpm === S.settings.metBpm) return;
+  r.lastBpm = S.settings.metBpm; r.updated = Date.now(); clearTimeout(MET.keepT); MET.keepT = setTimeout(save, 1500);
+}
+function pieceTempoUse(name){
+  const r = pieceByName(name); if (!r || !r.lastBpm || r.lastBpm === S.settings.metBpm) return;
+  if (MET.playing) return; // don't change a click that's already going
+  S.settings.metBpm = r.lastBpm; S.settingsUpdated = Date.now(); metUI();
+  toast(`♩ ${r.lastBpm}: your last tempo for ${name}`);
+}
 function noteTempo(){ if (S.timer && MET.playing && S.timer.bpm !== S.settings.metBpm) { S.timer.bpm = S.settings.metBpm; saveLocal(); } }
 function setBpm(v, commit){
   S.settings.metBpm = Math.max(30, Math.min(250, Math.round(v)));
+  pieceTempoKeep();
   noteTempo(); metUI();
   if (commit) { S.settingsUpdated = Date.now(); save(); }
 }
@@ -3820,19 +3984,22 @@ function metronomeHTML(){
 /* ============ actions ============ */
 const ACT = {
   tab: el => { tab = el.dataset.tab; render(true); },
+  timerPause: () => timerPause(),
+  timerResume: () => timerResume(),
   timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; pmHidden = false; save(); keepAwake(true); render(); },
   pmHide: () => { pmHidden = true; render(); },
   pmOpen: () => { pmHidden = false; render(); },
   timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; midiEnded(); recDiscard(); save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
-    const T = S.timer, start = T.start, r = T.routine;
-    const mins = Math.max(1, Math.round(((T.endAt || Date.now()) - start)/60000));
+    const T = S.timer, start = T.start, r = T.routine; SCROLL.on = false; SCROLL.run = false;
+    const mins = Math.max(1, Math.round(((T.endAt || T.paused || Date.now()) - start - (T.pausedMs || 0))/60000));
     S.timer = null; midiEnded(); save(); metStop(); keepAwake(false); render();
     const sess = newSession(key(new Date(start)), mins, start);
     sess.bpm = T.bpm || null;
     if (T.notes) sess.notes = T.notes;
-    if (T.piece && !(sess.pieces || []).some(n => pkey(n) === pkey(T.piece))) sess.pieces = [...(sess.pieces || []), T.piece];
+    const tp = timerPieces(T, mins); sess.pieces = tp.pieces; if (tp.pieceMin) sess.pieceMin = tp.pieceMin;
     const ins = recFinish(sess.id, mins * 60000); if (ins) { sess.ins = ins; applyGuess(sess, ins.guess); }
+    if (sess.pieceMin) while (sess.pieceMin.length < sess.pieces.length) sess.pieceMin.push(0); // a recognised extra piece: you set its share
     if (T.auto) sess.auto = true;
     if (r) { // fill the log from the blocks you actually reached
       const reached = r.blocks.slice(0, Math.min(r.idx + 1, r.blocks.length));
@@ -3902,6 +4069,7 @@ const ACT = {
     midiAskClose(); MIDI.snoozeUntil = 0; MIDI.lastEnd = 0;
     const t = Date.now();
     S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
+    if (VIEWER) { setTimerPiece(VIEWER); VIEWER = null; } // you were reading this piece's music: keep it
     pmHidden = false; keepAwake(true); saveLocal(); render();
   },
   midiAskNo: () => { midiAskClose(); MIDI.snoozeUntil = Date.now() + MIDI_COOLDOWN; },
@@ -3953,14 +4121,14 @@ const ACT = {
     for (const s of S.sessions) if ((s.pieces||[]).some(n => pkey(n) === p.key)) { s.pieces = s.pieces.map(n => pkey(n) === p.key ? name : n); s.updated = now; }
     save(); render(); pieceSheet(pkey(name)); toast('Saved');
   },
-  pPractise: el => { const p = findPiece(el.dataset.k); if (!p) return; if (S.timer) return toast('Finish your current session first'); closeSheet(); ACT.timerStart(); S.timer.piece = p.name; saveLocal(); render(); },
+  pPractise: el => { const p = findPiece(el.dataset.k); if (!p) return; if (S.timer) return toast('Finish your current session first'); closeSheet(); ACT.timerStart(); setTimerPiece(p.name); pieceTempoUse(p.name); saveLocal(); render(); },
   pView: el => {
     const p = findPiece(el.dataset.k); if (!p) return; closeSheet();
-    if (S.timer) { S.timer.piece = p.name; S.timer.hideSheet = false; pmHidden = false; saveLocal(); render(); return; }
-    VIEWER = p.name; render();
+    if (S.timer) { setTimerPiece(p.name); pmHidden = false; pieceTempoUse(p.name); saveLocal(); render(); return; }
+    VIEWER = p.name; keepAwake(true); render();
   },
-  viewClose: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); VIEWER = null; INK.on = false; render(); },
-  viewPractise: () => { const name = VIEWER; VIEWER = null; INK.on = false; ACT.timerStart(); if (S.timer) { S.timer.piece = name; saveLocal(); } render(); },
+  viewClose: () => { SCROLL.on = false; SCROLL.run = false; document.querySelectorAll('.ink-text').forEach(el => el.blur()); VIEWER = null; INK.on = false; keepAwake(false); render(); },
+  viewPractise: () => { const name = VIEWER; VIEWER = null; INK.on = false; ACT.timerStart(); if (S.timer) { setTimerPiece(name); pieceTempoUse(name); saveLocal(); } render(); },
   pSheetAdd: el => {
     const inp = document.getElementById('sheetFile'), how = el.dataset.v || 'photos';
     inp.dataset.k = el.dataset.k; inp.dataset.how = how; inp.value = '';
@@ -3991,8 +4159,19 @@ const ACT = {
     [a[i], a[j]] = [a[j], a[i]]; r.updated = Date.now(); SHEET.key = null; save(); pieceSheet(el.dataset.k);
   },
   pSheetDel: async el => { const p = findPiece(el.dataset.k); if (!p || !confirm('Remove this file?')) return; await removeSheet(p.name, el.dataset.v); pieceSheet(el.dataset.k); },
-  pmSheet: el => { S.timer.piece = el.dataset.v; S.timer.hideSheet = false; saveLocal(); render(); },
-  sheetHide: () => { S.timer.hideSheet = true; saveLocal(); render(); },
+  pmSheet: el => { setTimerPiece(el.dataset.v); pieceTempoUse(el.dataset.v); saveLocal(); render(); },
+  pmPiece: () => piecePicker(),
+  scrollOn: () => scrollStart(1500),
+  scrollToggle: () => SCROLL.run ? scrollStop() : scrollStart(),
+  scrollOff: () => { SCROLL.on = false; SCROLL.run = false; sheetNavUpdate(); },
+  scrollSlower: () => scrollSetSpeed(scrollSpeed() - 1),
+  scrollFaster: () => scrollSetSpeed(scrollSpeed() + 1),
+  scrollRestart: () => { const box = document.getElementById('sheetSlot'); if (!box) return; box.scrollTop = 0; box.scrollLeft = 0; SHEET.scroll = 0; SCROLL.pos = 0; SCROLL.set = 0; sheetLive(box); sheetPageLabel();
+    if (SCROLL.run) SCROLL.wait = performance.now() + 2000; else scrollStart(2000); toast('⏮ From the top: scrolling starts in 2 s'); },
+  pmShowSheet: () => { S.timer.hideSheet = false; saveLocal(); render(); },
+  pmPick: el => { const name = el.dataset.v || null; closeSheet(); setTimerPiece(name); if (name) pieceTempoUse(name); saveLocal(); render();
+    toast(name ? (sheetFiles(pieceByName(name)).length ? `🎼 Now: ${name}` : `♪ Now: ${name} (no sheet music yet)`) : 'No piece: free practice'); },
+  sheetHide: () => { SCROLL.run = false; S.timer.hideSheet = true; saveLocal(); render(); },
   sheetFit: () => {
     const box = document.getElementById('sheetSlot'), pages = sheetPages(), cur = box ? box.scrollTop : 0;
     const at = Math.max(0, pages.findIndex((pg, i) => i === pages.length - 1 || pages[i + 1].offsetTop - box.offsetTop > cur + 8)); // keep the same page in view
@@ -4000,10 +4179,10 @@ const ACT = {
     const b2 = document.getElementById('sheetSlot'), p2 = sheetPages(); if (b2 && p2[at]) { b2.scrollTop = p2[at].offsetTop - b2.offsetTop; SHEET.scroll = b2.scrollTop; sheetPageLabel(); }
     if (b2) { b2.querySelectorAll('.sheet-pg').forEach(pg => { if (pg.dataset.live === '1') inkFit(pg); }); sheetLive(b2); }
   },
-  inkOn: () => { INK.on = true; render(); if (!INK.seenTip) { INK.seenTip = true; toast(INK.stylus ? 'Write with your pen; scroll with a finger' : 'Write with one finger; scroll with two'); } },
-  inkOff: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); INK.on = false; render(); },
-  inkTool: el => { document.querySelectorAll('.ink-text').forEach(x => x.blur()); INK.tool = el.dataset.v; render(); },
-  inkColor: el => { INK.color = el.dataset.v; render(); },
+  inkOn: () => { INK.on = true; sheetNavUpdate(); if (!INK.seenTip) { INK.seenTip = true; toast(INK.stylus ? 'Write with your pen; scroll with a finger' : 'Write with one finger; scroll with two'); } },
+  inkOff: () => { document.querySelectorAll('.ink-text').forEach(el => el.blur()); INK.on = false; sheetNavUpdate(); },
+  inkTool: el => { document.querySelectorAll('.ink-text').forEach(x => x.blur()); INK.tool = el.dataset.v; sheetNavUpdate(); },
+  inkColor: el => { INK.color = el.dataset.v; sheetNavUpdate(); },
   inkUndo: () => inkUndo(),
   inkClear: () => inkClearPage(),
   sheetZoomReset: () => { const w = document.getElementById('sheetSlot'); if (!w) return; const top = w.scrollTop / (SHEET.zoom || 1); sheetZoomSet(w, 1); w.scrollLeft = 0; w.scrollTop = top; SHEET.scroll = top; sheetZoomDone(w); },
@@ -4197,7 +4376,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, false); });
 document.addEventListener('change', e => { if (e.target.id === 'metRange') setBpm(+e.target.value, true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (MIDI.access) midiBind(); pianoWatch(); render(); if (S.timer) keepAwake(true); syncNow(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (MIDI.access) midiBind(); pianoWatch(); render(); if (S.timer || VIEWER || MET.playing) keepAwake(true); syncNow(); } }); // the screen lock is dropped when you switch apps: take it again
 window.addEventListener('online', () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 5*60*1000);
 setInterval(() => setSync(syncState, syncMsg), 30*1000); // keep "synced x min ago" fresh
