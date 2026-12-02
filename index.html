@@ -236,15 +236,18 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .pm-sheet-col{display:flex;flex-direction:column;gap:6px;min-width:0}
 .sheet-pages{height:62vh;height:62dvh;overflow:auto;background:#fff;border-radius:12px;border:1px solid var(--line);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .sheet-page{display:block;width:100%;height:auto;background:#fff}
-.sheet-pg{position:relative;box-sizing:border-box}
+.sheet-pg{position:relative;box-sizing:border-box;width:calc(100% * var(--z, 1))}
 .sheet-pg + .sheet-pg{border-top:6px solid var(--surface2)}
-.sheet-pages.fit-page .sheet-pg{height:100%}
+.sheet-pages.fit-page .sheet-pg{height:calc(100% * var(--z, 1))}
 .sheet-pages.fit-page .sheet-page{width:auto;height:auto;max-width:100%;max-height:100%;margin:0 auto} /* fits the space, keeps its shape */
 .sheet-range{grid-column:1/-1;grid-row:3;margin-top:2px}
 .sheet-range.edit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0 2px}
 .sheet-range.edit input{width:72px;padding:6px 8px;text-align:center}
 .linkish{background:none;border:0;padding:2px 0;color:var(--accent);font:600 12px Inter,system-ui,sans-serif;cursor:pointer}
 .sheet-page.pdf-lazy{background:repeating-linear-gradient(180deg,#fff 0 22px,#f1f1f1 22px 23px)}
+.sheet-pages{touch-action:pan-x pan-y}
+.zoom-chip{padding:5px 10px;font-size:12px}
+.ink-write{padding:7px 14px;font-size:14px;border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 .sheet-ink{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .sheet-pages.inking{box-shadow:inset 0 0 0 2px var(--accent)}
 .sheet-pages.inking .sheet-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
@@ -1257,7 +1260,7 @@ function practiceHTML(){
 }
 const sheetColHTML = () => `<div class="pm-sheet-col">
       <div id="sheetSlot" class="sheet-pages"></div>
-      <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage" ${INK.on ? 'hidden' : ''}></span><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
+      <div class="sheet-nav"><button class="btn icon" data-act="sheetPrev" aria-label="Previous page">${icon('left')}</button><span class="small muted" id="sheetPage" ${INK.on ? 'hidden' : ''}></span><button class="btn ghost zoom-chip" id="sheetZoom" data-act="sheetZoomReset" ${SHEET.zoom > 1.02 ? '' : 'hidden'}>🔍 ${(SHEET.zoom || 1).toFixed(1)}× · Reset</button><button class="btn icon" data-act="sheetNext" aria-label="Next page">${icon('right')}</button>
         ${INK.on ? '' : `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="sheetFit">${S.settings.sheetFit === 'page' ? 'Fit width' : 'Whole page'}</button>`}${inkBarHTML()}</div>
     </div>`;
 let VIEWER = null; // a piece's music open outside a session
@@ -2579,7 +2582,7 @@ const inLibrary = name => PIECE_LIBRARY.find(([n]) => normName(name).includes(no
 /* ============ sheet music ============ */
 // Files live in your private data repo (sheets/<piece id>/…) and are cached on each device.
 // Without sync they stay on the device that added them.
-const SHEET = {key: null, el: null, width: 0, scroll: 0};
+const SHEET = {key: null, el: null, width: 0, scroll: 0, zoom: 1, pinching: false};
 const sheetFiles = p => (p && p.sheet && p.sheet.files) || [];
 const pieceByName = name => S.pieces.find(p => pkey(p.name) === pkey(name));
 const bytesToB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
@@ -2686,7 +2689,7 @@ async function buildSheetEl(p, width){
   if (!wrap.children.length) wrap.innerHTML = '<div class="small muted" style="padding:20px">No pages to show.</div>';
   let liveT = null;
   wrap.addEventListener('scroll', () => { SHEET.scroll = wrap.scrollTop; sheetPageLabel(); if (!liveT) liveT = setTimeout(() => { liveT = null; sheetLive(wrap); }, 60); }, {passive: true});
-  inkWire(wrap);
+  inkWire(wrap); sheetPinchWire(wrap);
   return wrap;
 }
 /* ============ writing on the music ============ */
@@ -2738,11 +2741,12 @@ function inkDraw(pg){
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 }
 // keep each page's ink layer exactly over the page (both "Fit width" and "Whole page")
-function inkFit(pg){
+function inkFit(pg, light){
   const page = pg.querySelector('.sheet-page'), cv = pg.querySelector('.sheet-ink'); if (!page || !cv || pg.dataset.live !== '1') return;
   const w = page.offsetWidth, h = page.offsetHeight; if (!w || !h) return;
   Object.assign(cv.style, {left: page.offsetLeft + 'px', top: page.offsetTop + 'px', width: w + 'px', height: h + 'px'});
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (light || SHEET.pinching) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1, 4096 / Math.max(w, h)), W = Math.round(w * dpr), H = Math.round(h * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   inkDraw(pg);
 }
@@ -2794,7 +2798,7 @@ function inkWire(wrap){
     inkSet(rec, c.k, [...inkMarks(rec, c.k), {t: c.t, c: c.c, w: c.w, p}]); inkDraw(c.pg);
   };
   const erase = (c, x, y, asp) => {
-    const before = c.list.length; c.list = c.list.filter(m => !inkHit(m, x, y, 0.012, asp));
+    const before = c.list.length; c.list = c.list.filter(m => !inkHit(m, x, y, 0.012 / (SHEET.zoom || 1), asp));
     if (c.list.length !== before) {
       if (!c.erased) { const rec = inkRecOf(wrap); INK.undo.push({pid: rec.id, k: c.k, before: inkMarks(rec, c.k)}); }
       c.erased = true; const rec = inkRecOf(wrap); rec.marks = rec.marks || {}; rec.marks[c.k] = {u: Date.now(), s: c.list}; inkDraw(c.pg);
@@ -2805,25 +2809,25 @@ function inkWire(wrap){
     if (e.pointerType === 'pen') INK.stylus = true;
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
     const fingers = [...pts.values()].filter(q => q.type === 'touch').length;
-    if (e.pointerType === 'touch' && (fingers >= 2 || INK.stylus)) { // scroll instead of writing
-      if (cur && cur.pointer !== undefined && pts.get(cur.pointer)?.type === 'touch') { cur = null; inkDraw(cv.parentNode); }
-      pan = {y: e.clientY, x: e.clientX}; return;
+    if (e.pointerType === 'touch' && (fingers >= 2 || INK.stylus)) { // two fingers: pinch / scroll (handled by the zoom); with a stylus, one finger scrolls
+      if (cur && pts.get(cur.pointer)?.type === 'touch') { cur = null; inkDraw(cv.parentNode); }
+      pan = fingers >= 2 ? null : {y: e.clientY, x: e.clientX}; return;
     }
     if (cur) return;
     e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch(err){}
     const pg = cv.parentNode, [x, y, r] = posOf(cv, e), k = inkKey(pg);
     if (INK.tool === 'text') { cur = {t: 'text', pg, k, x, y, pointer: e.pointerId}; return; }
     const f = e.pointerType === 'pen' && e.pressure > 0 ? Math.max(0.4, Math.min(1.8, 0.35 + e.pressure * 1.3)) : 1;
-    cur = {t: INK.tool, pg, k, cv, pointer: e.pointerId, c: INK.tool === 'hi' ? HI_COLOR : INK.color, w: INK_W[INK.tool] || INK_W.pen, p: [x, y, f]};
+    cur = {t: INK.tool, pg, k, cv, pointer: e.pointerId, c: INK.tool === 'hi' ? HI_COLOR : INK.color, w: +((INK_W[INK.tool] || INK_W.pen) / (SHEET.zoom || 1)).toFixed(5), p: [x, y, f]};
     if (INK.tool === 'erase') { cur.list = inkMarks(inkRecOf(wrap), k).slice(); erase(cur, x, y, r.width / r.height); }
     else { const g = cv.getContext('2d'); inkPaint(g, {t: cur.t, c: cur.c, w: cur.w, p: cur.p}, cv.width, cv.height); g.globalAlpha = 1; }
   });
   wrap.addEventListener('pointermove', e => {
     if (!INK.on) return;
     const q = pts.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; }
-    if (pan && e.pointerType === 'touch') { // scroll with the average of the fingers
-      const touches = [...pts.values()].filter(t => t.type === 'touch'), ay = touches.reduce((a, t) => a + t.y, 0) / touches.length;
-      wrap.scrollTop -= ay - pan.y; pan.y = ay; SHEET.scroll = wrap.scrollTop; sheetPageLabel(); return;
+    if (e.pointerType === 'touch' && [...pts.values()].filter(t => t.type === 'touch').length >= 2) return; // the pinch has it
+    if (pan && e.pointerType === 'touch') { // with a stylus around, one finger scrolls
+      wrap.scrollTop -= e.clientY - pan.y; wrap.scrollLeft -= e.clientX - pan.x; pan.y = e.clientY; pan.x = e.clientX; SHEET.scroll = wrap.scrollTop; sheetPageLabel(); if (!SHEET.liveT) SHEET.liveT = setTimeout(() => { SHEET.liveT = null; sheetLive(wrap); }, 80); return;
     }
     if (!cur || cur.pointer !== e.pointerId || cur.t === 'text') return;
     e.preventDefault();
@@ -2847,13 +2851,14 @@ function inkWire(wrap){
     endStroke(e.type === 'pointerup');
   };
   wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
+  wrap.addEventListener('inkcancel', () => { if (cur && pts.get(cur.pointer)?.type === 'touch') { const pg = cur.pg; cur = null; inkDraw(pg); } pan = null; });
   if (window.ResizeObserver) { const ro = new ResizeObserver(entries => entries.forEach(en => { const pg = en.target.closest('.sheet-pg'); if (pg) inkFit(pg); })); wrap.querySelectorAll('.sheet-page').forEach(el => ro.observe(el)); }
   wrap.querySelectorAll('img.sheet-page').forEach(img => img.addEventListener('load', () => inkFit(img.parentNode)));
 }
 // a text note: a little box where you tapped; Enter or tapping elsewhere keeps it
 function inkTextAt(wrap, pg, x, y){
   document.querySelectorAll('.ink-text').forEach(el => el.blur());
-  const cv = pg.querySelector('.sheet-ink'), fs = INK_W.text * cv.offsetWidth;
+  const cv = pg.querySelector('.sheet-ink'), tw = INK_W.text / (SHEET.zoom || 1), fs = tw * cv.offsetWidth;
   const inp = document.createElement('textarea'); inp.className = 'ink-text'; inp.rows = 1; inp.placeholder = 'Type a note';
   Object.assign(inp.style, {left: (cv.offsetLeft + x * cv.offsetWidth) + 'px', top: (cv.offsetTop + y * cv.offsetHeight) + 'px', fontSize: Math.max(14, fs) + 'px', color: INK.color});
   pg.appendChild(inp); setTimeout(() => inp.focus(), 0);
@@ -2861,7 +2866,7 @@ function inkTextAt(wrap, pg, x, y){
   const commit = () => {
     if (done) return; done = true; const txt = inp.value.trim().slice(0, 300); inp.remove();
     if (!txt) return; const rec = inkRecOf(wrap), k = inkKey(pg);
-    inkSet(rec, k, [...inkMarks(rec, k), {t: 'text', c: INK.color, w: INK_W.text, x: +x.toFixed(4), y: +y.toFixed(4), txt}]); inkDraw(pg);
+    inkSet(rec, k, [...inkMarks(rec, k), {t: 'text', c: INK.color, w: +tw.toFixed(5), x: +x.toFixed(4), y: +y.toFixed(4), txt}]); inkDraw(pg);
   };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); inp.blur(); } if (e.key === 'Escape') { inp.value = ''; inp.blur(); } e.stopPropagation(); });
   inp.addEventListener('blur', commit);
@@ -2882,7 +2887,7 @@ function inkClearPage(){
 }
 // the controls under the music
 function inkBarHTML(){
-  if (!INK.on) return `<button class="btn ghost" style="padding:6px 10px;font-size:13px" data-act="inkOn">✏️ Write</button>`;
+  if (!INK.on) return `<button class="btn ink-write" data-act="inkOn">✏️ Write</button>`;
   return `<span class="ink-bar" role="toolbar" aria-label="Writing tools">
     ${INK_TOOLS.map(([t, ic, lbl]) => `<button class="ink-tool ${INK.tool === t ? 'on' : ''}" data-act="inkTool" data-v="${t}" aria-label="${lbl}" title="${lbl}">${ic}</button>`).join('')}
     <span class="ink-sep"></span>
@@ -2902,7 +2907,10 @@ function sheetLive(wrap){
     const t = pg.offsetTop - top0, b = t + pg.offsetHeight;
     const near = b > view - hh && t < view + hh * 2, far = b < view - hh * 4 || t > view + hh * 5;
     const c = pg.querySelector('.sheet-page'), ink = pg.querySelector('.sheet-ink');
-    if (near && pg.dataset.live !== '1') { pg.dataset.live = '1'; if (c && c._pdf) pdfDraw(c); inkFit(pg); }
+    if (near) {
+      if (pg.dataset.live !== '1') { pg.dataset.live = '1'; inkFit(pg); }
+      if (c && c._pdf && c._pdf.state === 'idle') pdfDraw(c); // also picks up a page whose drawing was dropped
+    }
     else if (far && pg.dataset.live === '1') {
       pg.dataset.live = '0';
       if (ink) { ink.width = 0; ink.height = 0; }
@@ -2910,22 +2918,79 @@ function sheetLive(wrap){
     }
   }
 }
-function pdfDraw(c){
+function pdfDraw(c, first){
   if (c._pdf.state !== 'idle') return; c._pdf.state = 'queued';
-  pdfQueue = pdfQueue.then(async () => {
+  const job = async () => {
     if (c._pdf.state !== 'queued' || !c.isConnected) { if (c._pdf.state === 'queued') c._pdf.state = 'idle'; return; }
     c._pdf.state = 'drawing';
     try {
       const page = await c._pdf.doc.getPage(c._pdf.n), vp1 = page.getViewport({scale: 1});
-      const vp = page.getViewport({scale: Math.min(3, c._pdf.width * (window.devicePixelRatio || 1) / vp1.width)});
+      const z = SHEET.zoom || 1, vp = page.getViewport({scale: Math.min(4096 / vp1.width, 8, c._pdf.width * z * (window.devicePixelRatio || 1) / vp1.width)});
       const off = document.createElement('canvas'); off.width = Math.floor(vp.width); off.height = Math.floor(vp.height);
       await page.render({canvasContext: off.getContext('2d'), viewport: vp}).promise;
       if (c._pdf.state !== 'drawing') return; // let go while it was drawing
       c.width = off.width; c.height = off.height; c.getContext('2d').drawImage(off, 0, 0); off.width = 0;
-      c._pdf.state = 'drawn'; c.classList.remove('pdf-lazy');
+      c._pdf.state = 'drawn'; c._pdf.z = z; c.classList.remove('pdf-lazy');
       const pg = c.parentNode; if (pg && pg.dataset.live === '1') inkFit(pg);
+      if (pg && pg.dataset.live === '1' && !SHEET.pinching && Math.abs(z - SHEET.zoom) / SHEET.zoom > 0.2) { c._pdf.state = 'idle'; pdfDraw(c); } // zoom changed while drawing
     } catch(e) { c._pdf.state = 'idle'; }
+  };
+  // one page at a time; a page that hangs (it happens with some files) is given up after 10 s so the rest still draw
+  pdfQueue = pdfQueue.then(() => Promise.race([job(), new Promise(r => setTimeout(() => r('late'), 10000))]).then(v => { if (v === 'late' && c._pdf.state === 'drawing') c._pdf.state = 'idle'; }));
+}
+// ---- zoom: pinch with two fingers (or ctrl + mouse wheel); the point under your fingers stays put ----
+const ZOOM_MAX = 4;
+function sheetZoomSet(wrap, z){
+  SHEET.zoom = z; wrap.style.setProperty('--z', z.toFixed(3)); wrap.classList.toggle('zoomed', z > 1.02);
+  wrap.querySelectorAll('.sheet-pg').forEach(pg => { if (pg.dataset.live === '1') inkFit(pg, true); }); // cheap: stretch, redraw at the end
+}
+function sheetZoomDone(wrap){
+  SHEET.pinching = false; if (SHEET.zoom < 1.04) sheetZoomSet(wrap, 1);
+  sheetLive(wrap);
+  wrap.querySelectorAll('.sheet-pg').forEach(pg => {
+    if (pg.dataset.live !== '1') return;
+    const c = pg.querySelector('.sheet-page');
+    if (c && c._pdf && c._pdf.state === 'drawn' && Math.abs((c._pdf.z || 1) - SHEET.zoom) / SHEET.zoom > 0.2) { c._pdf.state = 'idle'; pdfDraw(c, true); } // sharp again at the new size
+    inkFit(pg);
   });
+  sheetPageLabel(); sheetZoomLabel();
+}
+function sheetZoomLabel(){
+  const b = document.getElementById('sheetZoom'); if (!b) return;
+  b.hidden = !(SHEET.zoom > 1.02); b.textContent = `🔍 ${SHEET.zoom.toFixed(1)}× · Reset`;
+}
+function sheetZoomTo(wrap, z, mx, my){ // mx, my: the point (inside the box) to keep still
+  const z0 = SHEET.zoom || 1, cx = (wrap.scrollLeft + mx) / z0, cy = (wrap.scrollTop + my) / z0;
+  sheetZoomSet(wrap, Math.max(1, Math.min(ZOOM_MAX, z)));
+  wrap.scrollLeft = cx * SHEET.zoom - mx; wrap.scrollTop = cy * SHEET.zoom - my; SHEET.scroll = wrap.scrollTop;
+}
+function sheetPinchWire(wrap){
+  let pin = null;
+  const mid = t => { const r = wrap.getBoundingClientRect(); return [(t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top]; };
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  wrap.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2) return;
+    const [mx, my] = mid(e.touches), z0 = SHEET.zoom || 1;
+    pin = {d0: dist(e.touches), z0, cx: (wrap.scrollLeft + mx) / z0, cy: (wrap.scrollTop + my) / z0};
+    SHEET.pinching = true; wrap.dispatchEvent(new Event('inkcancel'));
+  }, {passive: true});
+  wrap.addEventListener('touchmove', e => {
+    if (!pin || e.touches.length !== 2) return;
+    e.preventDefault();
+    const [mx, my] = mid(e.touches), z = Math.max(1, Math.min(ZOOM_MAX, pin.z0 * dist(e.touches) / pin.d0));
+    sheetZoomSet(wrap, z);
+    wrap.scrollLeft = pin.cx * z - mx; wrap.scrollTop = pin.cy * z - my; // zoom around the fingers, and follow them as they move
+    SHEET.scroll = wrap.scrollTop; sheetZoomLabel();
+  }, {passive: false});
+  const end = e => { if (pin && e.touches.length < 2) { pin = null; sheetZoomDone(wrap); } };
+  wrap.addEventListener('touchend', end); wrap.addEventListener('touchcancel', end);
+  let wheelT = null;
+  wrap.addEventListener('wheel', e => { // trackpad pinch and ctrl + wheel
+    if (!e.ctrlKey) return; e.preventDefault();
+    const r = wrap.getBoundingClientRect(); SHEET.pinching = true;
+    sheetZoomTo(wrap, (SHEET.zoom || 1) * Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top); sheetZoomLabel();
+    clearTimeout(wheelT); wheelT = setTimeout(() => sheetZoomDone(wrap), 200);
+  }, {passive: false});
 }
 function currentSheetPiece(){
   const T = S.timer;
@@ -2941,17 +3006,19 @@ async function sheetMount(){
   const width = slot.clientWidth || 600, sig = p.id + ':' + sheetFiles(p).map(f => f.id + (f.from ? '@' + f.from + '-' + f.to : '')).join(',');
   if (SHEET.key === sig && SHEET.el && Math.abs(width - SHEET.width) < width * 0.2) {
     SHEET.el.classList.toggle('fit-page', S.settings.sheetFit === 'page');
-    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); inkApply(); sheetLive(SHEET.el); inkRedrawAll(SHEET.el); return;
+    slot.replaceWith(SHEET.el); SHEET.el.scrollTop = SHEET.scroll; sheetPageLabel(); sheetZoomLabel(); inkApply(); sheetLive(SHEET.el); inkRedrawAll(SHEET.el); return;
   }
-  SHEET.key = sig; SHEET.width = width; SHEET.scroll = 0;
+  if (SHEET.building === sig) return; // already on its way: it replaces whatever slot is on screen when ready
+  SHEET.key = sig; SHEET.width = width; SHEET.scroll = 0; SHEET.zoom = 1; SHEET.building = sig;
   slot.innerHTML = '<div class="small muted" style="padding:24px;text-align:center">Loading sheet music…</div>';
   try {
     const el = await buildSheetEl(p, width);
+    if (SHEET.building === sig) SHEET.building = null;
     if (SHEET.key !== sig) return;
     SHEET.el = el;
     const now = document.getElementById('sheetSlot'); if (now && now !== el) now.replaceWith(el);
     sheetPageLabel(); inkApply(); sheetLive(el); inkRedrawAll(el);
-  } catch(e) { SHEET.key = null; const now = document.getElementById('sheetSlot'); if (now) now.innerHTML = `<div class="nudge small" style="margin:12px">${esc(e.message)}</div>`; }
+  } catch(e) { SHEET.key = null; SHEET.building = null; const now = document.getElementById('sheetSlot'); if (now) now.innerHTML = `<div class="nudge small" style="margin:12px">${esc(e.message)}</div>`; }
 }
 const sheetPages = () => [...(document.querySelectorAll('#sheetSlot .sheet-pg') || [])];
 function sheetPageLabel(){
@@ -3939,6 +4006,7 @@ const ACT = {
   inkColor: el => { INK.color = el.dataset.v; render(); },
   inkUndo: () => inkUndo(),
   inkClear: () => inkClearPage(),
+  sheetZoomReset: () => { const w = document.getElementById('sheetSlot'); if (!w) return; const top = w.scrollTop / (SHEET.zoom || 1); sheetZoomSet(w, 1); w.scrollLeft = 0; w.scrollTop = top; SHEET.scroll = top; sheetZoomDone(w); },
   sheetPrev: () => sheetTurn(-1),
   sheetNext: () => sheetTurn(1),
   pForget: el => { const r = S.pieces.find(p => pkey(p.name) === el.dataset.k); if (r && confirm(`Forget what Keystreak learned about ${r.name}?`)) { delete r.fp; r.updated = Date.now(); save(); pieceSheet(el.dataset.k); } },
