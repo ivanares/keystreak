@@ -238,6 +238,14 @@ select,input{min-width:0;max-width:100%}
 .rt-bar{display:flex;gap:3px;margin-top:10px}
 .rt-bar i{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;min-width:6px}
 .rt-bar b{display:block;height:100%;width:0;background:var(--accent);border-radius:4px}
+/* insights */
+.kbd rect{shape-rendering:crispEdges}
+.dyn{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;height:90px;align-items:end}
+.dyn div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.dyn i{display:block;width:100%;background:var(--accent);border-radius:5px 5px 2px 2px;min-height:2px}
+.dyn span{font:italic 700 12px Georgia,serif;color:var(--muted)}
+.hands{height:12px;border-radius:6px;background:var(--accent);overflow:hidden;margin:4px 0}
+.hands i{display:block;height:100%;background:var(--accent2)}
 /* metronome */
 .met{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:grid;gap:10px}
 .met-main{display:flex;align-items:center;justify-content:center;gap:18px}
@@ -749,7 +757,7 @@ function pieceRec(name){
   return r;
 }
 
-function lineChart(pts, target){
+function lineChart(pts, target, unit = 'BPM'){
   const W=640, H=200, pl=36, pr=12, pt=14, pb=26;
   const xs = pts.map(p => parse(p[0]).getTime()), x0 = Math.min(...xs), x1 = Math.max(...xs);
   const vals = pts.map(p => p[1]);
@@ -757,11 +765,11 @@ function lineChart(pts, target){
   const X = t => x1 === x0 ? (pl + W - pr)/2 : pl + (t - x0)/(x1 - x0) * (W - pl - pr);
   const Y = v => pt + (H - pt - pb) * (1 - (v - lo)/((hi - lo) || 1));
   const step = niceStep(hi - lo);
-  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tempo over time">`;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${unit === 'BPM' ? 'Tempo' : 'Timing'} over time">`;
   for (let v = Math.ceil(lo/step)*step; v <= hi; v += step) s += `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
   if (target) s += `<line x1="${pl}" x2="${W-pr}" y1="${Y(target)}" y2="${Y(target)}" stroke="var(--good)" stroke-dasharray="5 5" stroke-width="1.5"/><text x="${W-pr}" y="${Y(target)-5}" text-anchor="end" style="fill:var(--good)">target ${target}</text>`;
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>`${X(parse(p[0]).getTime())},${Y(p[1])}`).join(' ')}"/>`;
-  s += pts.map(p => `<circle cx="${X(parse(p[0]).getTime())}" cy="${Y(p[1])}" r="4" fill="var(--accent)"><title>${parse(p[0]).toDateString()}: ${p[1]} BPM</title></circle>`).join('');
+  s += pts.map(p => `<circle cx="${X(parse(p[0]).getTime())}" cy="${Y(p[1])}" r="4" fill="var(--accent)"><title>${parse(p[0]).toDateString()}: ${p[1]} ${unit}</title></circle>`).join('');
   const lbl = k => parse(k).toLocaleDateString(undefined, {day:'numeric', month:'short'});
   s += `<text x="${pl}" y="${H-7}">${lbl(pts[0][0])}</text>`;
   if (pts.length > 1) s += `<text x="${W-pr}" y="${H-7}" text-anchor="end">${lbl(pts[pts.length-1][0])}</text>`;
@@ -991,10 +999,13 @@ function midiBind(){
 }
 const midiStatusText = () => !MIDI.access ? 'Not connected' : MIDI.names.length ? `Connected: ${MIDI.names.join(', ')}` : 'Waiting for a piano. Plug it in or switch it on.';
 function midiMsg(e){
-  const [st, , vel] = e.data;
-  if ((st & 0xf0) === 0x90 && vel > 0) midiNote(Date.now()); // note-on only
+  const [st, n, v] = e.data, type = st & 0xf0;
+  const perfT = e.timeStamp || performance.now(), epoch = Date.now() - (performance.now() - perfT);
+  if (type === 0x90 && v > 0) midiNote(epoch, n, v, perfT);
+  else if (type === 0x80 || (type === 0x90 && v === 0)) { if (S.timer) recPush(epoch, 0, n, 0); }
+  else if (type === 0xB0 && n === 64) { if (S.timer) recPush(epoch, 2, 64, v); }
 }
-function midiNote(t){
+function midiNote(t, n, v, perfT){
   if (!S.timer) {
     if (!S.settings.midiAuto) return;
     S.timer = {start: t, bpm: MET.playing ? S.settings.metBpm : null, auto: true, notes: 0, lastNote: t};
@@ -1002,8 +1013,9 @@ function midiNote(t){
     toast('🎹 Playing detected. Logging your practice.');
   }
   S.timer.notes = (S.timer.notes || 0) + 1; S.timer.lastNote = t;
+  if (n !== undefined) { recPush(t, 1, n, v); timingSample(perfT ?? performance.now()); }
   if (t - MIDI.lastSave > 5000) { MIDI.lastSave = t; saveLocal(); }
-  const n = document.getElementById('midiNotes'); if (n) n.textContent = S.timer.notes.toLocaleString();
+  const ne = document.getElementById('midiNotes'); if (ne) ne.textContent = S.timer.notes.toLocaleString();
 }
 // Ends an automatic session after a quiet spell, timed to the last note, not to now.
 function midiIdleCheck(){
@@ -1011,10 +1023,11 @@ function midiIdleCheck(){
   if (Date.now() - T.lastNote < S.settings.midiIdle * 60000) return;
   const mins = Math.round((T.lastNote - T.start) / 60000);
   S.timer = null; keepAwake(false);
-  if (mins < 1) { saveLocal(); return render(); } // just a few stray notes
+  if (mins < 1) { recDiscard(); saveLocal(); return render(); } // just a few stray notes
   const before = compute();
   const s = newSession(key(new Date(T.start)), mins, T.start);
   Object.assign(s, {focus: [], notes: T.notes, bpm: T.bpm || null, auto: true, updated: Date.now()});
+  const ins = recFinish(s.id, mins * 60000); if (ins) s.ins = ins;
   S.sessions.push(s); sortSessions(S.sessions); save(); render();
   toast(`🎹 Logged ${fmtMin(mins)} from your piano. Tap to add details.`, () => ACT.edit({dataset:{id: s.id}}));
   celebrate(before);
@@ -1031,6 +1044,249 @@ function midiCard(){
     <div class="set-row"><div><b>End after silence of</b><div class="small muted">Then the session is logged</div></div><div class="stepper"><button class="btn icon" data-act="step" data-k="midiIdle" data-d="-1">−</button><b>${s.midiIdle} min</b><button class="btn icon" data-act="step" data-k="midiIdle" data-d="1">+</button></div></div>
     <div class="tiny muted" style="margin-top:8px">Keep Keystreak open on screen while you play; phones pause apps in the background.</div>
   </div>`;
+}
+
+/* ============ piano recordings + insights ============ */
+// While a session runs, every MIDI event is recorded as [msSinceStart, type, note, value]
+// (type 1 = note on, 0 = note off, 2 = sustain pedal). Recordings stay on the device that
+// recorded them (IndexedDB); the small `ins` summary is stored on the session and syncs.
+const IDB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('keystreak', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('rec');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => { const t = db.transaction('rec', mode), q = fn(t.objectStore('rec')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); });
+  };
+  const safe = f => (...a) => f(...a).catch(() => undefined);
+  return { get: safe(k => run('readonly', s => s.get(k))), set: safe((k,v) => run('readwrite', s => s.put(v,k))),
+           del: safe(k => run('readwrite', s => s.delete(k))), keys: safe(() => run('readonly', s => s.getAllKeys())) };
+})();
+const NOTE_NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const noteName = n => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+const DYN = ['pp','p','mp','mf','f','ff'];
+const dynOf = v => DYN[Math.min(5, Math.floor(v / 21.4))];
+
+function recEnsure(){ // one recording per running session
+  if (!S.timer) return null;
+  if (!MIDI.rec || MIDI.rec.start !== S.timer.start) MIDI.rec = {start: S.timer.start, ev: [], timing: []};
+  return MIDI.rec;
+}
+function recPush(epochMs, type, note, val){
+  const r = recEnsure(); if (!r || r.ev.length > 300000) return;
+  r.ev.push([Math.max(0, Math.round(epochMs - r.start)), type, note, val]);
+  if (Date.now() - (MIDI.recSaved || 0) > 10000) { MIDI.recSaved = Date.now(); IDB.set('current', r); }
+}
+async function recRestore(){ // after a reload mid-session
+  const r = await IDB.get('current');
+  if (r && S.timer && r.start === S.timer.start) MIDI.rec = r; else if (r) IDB.del('current');
+}
+// Attach the finished recording to a session id; returns its insights (or null).
+function recFinish(sessId, sessMs){
+  const r = MIDI.rec; MIDI.rec = null; IDB.del('current');
+  if (!r || !r.ev.some(e => e[1] === 1)) return null;
+  IDB.set(sessId, {start: r.start, ev: r.ev});
+  return computeInsights(r.ev, r.timing, sessMs);
+}
+function recDiscard(){ MIDI.rec = null; IDB.del('current'); }
+
+// ---- timing coach: compare each onset with the nearest metronome click ----
+function clickPerfTime(tc){
+  const c = MET.ctx;
+  try { const ot = c.getOutputTimestamp && c.getOutputTimestamp(); if (ot && ot.performanceTime) return ot.performanceTime + (tc - ot.contextTime) * 1000; } catch(e){}
+  return performance.now() - (c.currentTime - tc) * 1000 + (c.outputLatency || c.baseLatency || 0) * 1000;
+}
+function timingSample(perfT){
+  const r = MIDI.rec;
+  if (!r || !MET.playing || !MET.ctx || !MET.clicks?.length) return;
+  if (perfT - (MIDI.lastOnset || -1e9) < 40) { MIDI.lastOnset = perfT; return; } // part of a chord
+  MIDI.lastOnset = perfT;
+  const beat = 60000 / S.settings.metBpm;
+  let best = null;
+  for (const tc of MET.clicks) { const d = perfT - clickPerfTime(tc); if (best === null || Math.abs(d) < Math.abs(best)) best = d; }
+  if (best === null || Math.abs(best) > beat * 0.3) return; // an off-beat note, not an attempt at the click
+  r.timing.push(Math.round(best));
+  const st = timingStats(r.timing.slice(-64)), el = document.getElementById('timingLive');
+  if (el && st) el.innerHTML = timingLine(st);
+}
+// steady = share of onsets within ±35 ms of your own average offset (so device latency doesn't count against you)
+function timingStats(arr){
+  if (!arr || arr.length < 8) return null;
+  const s = arr.slice().sort((a,b) => a-b), med = s[Math.floor(s.length/2)];
+  return {n: arr.length, steady: Math.round(arr.filter(x => Math.abs(x - med) <= 35).length / arr.length * 100), bias: med};
+}
+const timingLine = st => `🎯 <b>${st.steady}% steady</b> · ${Math.abs(st.bias) < 8 ? 'right on the click' : st.bias < 0 ? `${-st.bias} ms ahead` : `${st.bias} ms behind`} <span class="muted">(${st.n} notes)</span>`;
+
+// ---- insights from a recording ----
+function computeInsights(ev, timing, sessMs){
+  const ons = ev.filter(e => e[1] === 1);
+  if (!ons.length) return null;
+  const keys = new Array(88).fill(0), vh = [0,0,0,0,0,0];
+  let vsum = 0, L = 0, R = 0, lo = 127, hi = 0;
+  for (const [, , n, v] of ons) {
+    if (n >= 21 && n <= 108) keys[n - 21]++;
+    vsum += v; vh[Math.min(5, Math.floor(v / 21.4))]++;
+    if (n < 60) L++; else R++;
+    if (n < lo) lo = n; if (n > hi) hi = n;
+  }
+  let active = 0;
+  for (let i = 1; i < ons.length; i++) { const g = ons[i][0] - ons[i-1][0]; if (g < 5000) active += g; }
+  let pedalMs = 0, down = null;
+  const end = ev.length ? ev[ev.length - 1][0] : 0;
+  for (const [t, type, , v] of ev) if (type === 2) { if (v >= 64 && down === null) down = t; else if (v < 64 && down !== null) { pedalMs += t - down; down = null; } }
+  if (down !== null) pedalMs += end - down;
+  const span = Math.max(1, ons[ons.length - 1][0] - ons[0][0]);
+  return {n: ons.length, active: Math.round(active / 6000) / 10, keys, vel: Math.round(vsum / ons.length), vh, hands: [L, R], lo, hi,
+    pedal: Math.min(100, Math.round(pedalMs / span * 100)), timing: timingStats(timing)};
+}
+
+// ---- 88-key heatmap ----
+function keyboardSVG(keys){
+  const max = Math.max(1, ...keys), W = 640, H = 78, isBlack = n => [1,3,6,8,10].includes(n % 12);
+  const whites = []; for (let n = 21; n <= 108; n++) if (!isBlack(n)) whites.push(n);
+  const ww = W / whites.length, col = c => c ? `color-mix(in srgb,var(--accent) ${Math.round(18 + c/max*82)}%,${'var(--surface)'})` : null;
+  let s = `<svg class="chart kbd" viewBox="0 0 ${W} ${H+16}" role="img" aria-label="Keys you played">`;
+  whites.forEach((n,i) => { const c = keys[n-21]; s += `<rect x="${i*ww}" y="0" width="${ww-1}" height="${H}" rx="2" fill="${col(c) || '#f4f0f8'}" stroke="var(--line)"><title>${noteName(n)}: ${c}</title></rect>`; });
+  whites.forEach((n,i) => { const b = n + 1; if (b <= 108 && isBlack(b)) { const c = keys[b-21]; s += `<rect x="${(i+1)*ww - ww*0.32}" y="0" width="${ww*0.64}" height="${H*0.6}" rx="1.5" fill="${col(c) || '#1b1822'}"><title>${noteName(b)}: ${c}</title></rect>`; } });
+  whites.forEach((n,i) => { if (n % 12 === 0) s += `<text x="${i*ww + 1}" y="${H+13}" style="font-size:11px">${noteName(n)}</text>`; });
+  return s + '</svg>';
+}
+
+// ---- playback with a small built-in piano-ish synth ----
+const PLAY = {iv:null, id:null, out:null};
+function recNotes(ev){ // pair note-on/off, holding notes while the sustain pedal is down
+  const notes = [], open = {}, held = []; let pedal = false;
+  for (const [t, type, n, v] of ev) {
+    if (type === 1) { if (open[n]) { open[n].end = t; notes.push(open[n]); } open[n] = {start:t, end:null, n, v}; }
+    else if (type === 0 && open[n]) { const x = open[n]; delete open[n]; if (pedal) held.push(x); else { x.end = t; notes.push(x); } }
+    else if (type === 2) { const was = pedal; pedal = v >= 64; if (was && !pedal) { held.forEach(x => { x.end = t; notes.push(x); }); held.length = 0; } }
+  }
+  const last = ev.length ? ev[ev.length-1][0] : 0;
+  [...Object.values(open), ...held].forEach(x => { x.end = Math.max(x.start + 300, last); notes.push(x); });
+  return notes.sort((a,b) => a.start - b.start);
+}
+function playStop(){ clearInterval(PLAY.iv); PLAY.iv = null; if (PLAY.out) { try { PLAY.out.gain.setTargetAtTime(0, MET.ctx.currentTime, 0.05); } catch(e){} } PLAY.out = null; PLAY.id = null; const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('play')} Play`; }
+async function playRec(id){
+  if (PLAY.id === id) return playStop();
+  playStop();
+  const rec = await IDB.get(id); if (!rec) return toast('This recording isn’t on this device');
+  audioUnlock();
+  const c = MET.ctx, notes = recNotes(rec.ev), t0 = c.currentTime + 0.2, first = notes.length ? notes[0].start : 0;
+  const out = c.createGain(); out.gain.value = 0.32; out.connect(c.destination);
+  PLAY.out = out; PLAY.id = id; let i = 0;
+  const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('stop')} Stop`;
+  const tick = () => { // schedule in small windows so long recordings stay light
+    const horizon = c.currentTime + 1.2;
+    while (i < notes.length && t0 + (notes[i].start - first)/1000 < horizon) {
+      const x = notes[i++], s = t0 + (x.start - first)/1000, e = Math.max(s + 0.08, t0 + (x.end - first)/1000);
+      const f = 440 * Math.pow(2, (x.n - 69)/12), g = c.createGain(), amp = 0.08 + (x.v/127) * 0.5;
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
+      g.gain.setTargetAtTime(amp * 0.25, s + 0.01, 0.25 + (108 - x.n) / 90); // brighter notes fade faster
+      g.gain.setTargetAtTime(0.0001, e, 0.07);
+      g.connect(out);
+      [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12]].forEach(([mul, type, lvl]) => {
+        const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = f * mul; og.gain.value = lvl;
+        o.connect(og); og.connect(g); o.start(s); o.stop(e + 0.5);
+      });
+    }
+    if (i >= notes.length && c.currentTime > t0 + (notes[notes.length-1].end - first)/1000 + 0.6) playStop();
+  };
+  tick(); PLAY.iv = setInterval(tick, 200);
+}
+
+// ---- Standard MIDI File export ----
+function toMidiFile(ev){
+  const TPQ = 480, msPerTick = 500 / TPQ; // 120 BPM grid
+  const tr = [0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20]; // tempo 500000 µs per quarter
+  const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7) > 0) b.unshift((n & 0x7f) | 0x80); return b; };
+  let last = 0;
+  for (const [t, type, n, v] of ev.slice().sort((a,b) => a[0]-b[0])) {
+    const tick = Math.round(t / msPerTick);
+    for (const x of vlq(Math.max(0, tick - last))) tr.push(x);
+    last = tick;
+    if (type === 1) tr.push(0x90, n & 127, v & 127); else if (type === 0) tr.push(0x80, n & 127, 0); else tr.push(0xB0, 64, v & 127);
+  }
+  tr.push(0x00, 0xFF, 0x2F, 0x00);
+  const len = tr.length, out = new Uint8Array(14 + 8 + len);
+  out.set([0x4D,0x54,0x68,0x64, 0,0,0,6, 0,0, 0,1, TPQ >> 8, TPQ & 255], 0);
+  out.set([0x4D,0x54,0x72,0x6B, len >>> 24 & 255, len >>> 16 & 255, len >>> 8 & 255, len & 255], 14);
+  out.set(tr, 22);
+  return out;
+}
+async function exportMidi(id){
+  const s = S.sessions.find(x => x.id === id), rec = await IDB.get(id);
+  if (!rec) return toast('This recording isn’t on this device');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([toMidiFile(rec.ev)], {type:'audio/midi'}));
+  a.download = `keystreak-${s ? s.date : 'session'}${s?.pieces?.length ? '-' + s.pieces[0].replace(/[^\w]+/g,'-').slice(0,40) : ''}.mid`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---- UI ----
+const fmtActive = m => m < 1 ? `${Math.round(m * 60)}s` : fmtMin(m);
+function insightsSummary(ins, minutes){
+  const bits = [`🎹 ${ins.n.toLocaleString()} notes`, `${fmtActive(Math.min(ins.active, minutes || ins.active))} actively playing${minutes ? ` of ${fmtMin(minutes)}` : ''}`];
+  if (ins.timing) bits.push(`🎯 ${ins.timing.steady}% steady`);
+  return bits.join(' · ');
+}
+function insightsBody(ins){
+  const tot = ins.vh.reduce((a,b) => a+b, 0) || 1, Lp = Math.round(ins.hands[0] / (ins.hands[0] + ins.hands[1]) * 100);
+  return `
+    <div><div class="lbl">Keys you played</div>${keyboardSVG(ins.keys)}
+      <div class="tiny muted">Range ${noteName(ins.lo)}–${noteName(ins.hi)} · ${ins.keys.filter(Boolean).length} different keys</div></div>
+    <div><div class="lbl">Dynamics · mostly ${dynOf(ins.vel)}</div>
+      <div class="dyn">${ins.vh.map((c,i) => `<div><i style="height:${Math.max(2, c/tot*100)}%"></i><span>${DYN[i]}</span></div>`).join('')}</div></div>
+    <div><div class="lbl">Hands</div>
+      <div class="hands"><i style="width:${Lp}%"></i></div>
+      <div class="row between tiny muted"><span>Left (below middle C) ${Lp}%</span><span>Right ${100-Lp}%</span></div></div>
+    <div class="row between small"><span class="muted">Sustain pedal down</span><b>${ins.pedal}% of the time</b></div>`;
+}
+async function insightsSheet(id){
+  const s = S.sessions.find(x => x.id === id); if (!s || !s.ins) return;
+  const ins = s.ins, hasRec = !!(await IDB.get(id));
+  openSheet(`
+    <div class="row between" style="margin-bottom:6px"><h2>Session insights</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="small muted" style="margin-bottom:14px">${niceDate(s.date)}${s.pieces?.length ? ' · ' + s.pieces.map(esc).join(', ') : ''}</div>
+    <div class="stack">
+      <div class="kpis">
+        <div class="kpi"><div class="l">Notes</div><div class="v">${fmtNotes(ins.n)}</div></div>
+        <div class="kpi"><div class="l">Playing</div><div class="v">${fmtActive(Math.min(ins.active, s.minutes))}</div><div class="d muted">of ${fmtMin(s.minutes)}</div></div>
+        <div class="kpi"><div class="l">Timing</div><div class="v">${ins.timing ? ins.timing.steady + '%' : '—'}</div><div class="d muted">${ins.timing ? (Math.abs(ins.timing.bias) < 8 ? 'on the click' : ins.timing.bias < 0 ? `${-ins.timing.bias} ms ahead` : `${ins.timing.bias} ms behind`) : 'use the metronome'}</div></div>
+        <div class="kpi"><div class="l">Dynamics</div><div class="v">${dynOf(ins.vel)}</div><div class="d muted">avg velocity ${ins.vel}</div></div>
+      </div>
+      ${insightsBody(ins)}
+      <div><div class="lbl">Recording</div>${hasRec
+        ? `<div class="row wrap"><button class="btn primary" id="playBtn" data-act="play" data-id="${id}">${PLAY.id === id ? icon('stop') + ' Stop' : icon('play') + ' Play'}</button><button class="btn" data-act="midiExport" data-id="${id}">⬇ Download .mid</button></div>
+           <div class="tiny muted" style="margin-top:6px">Played back with a simple built-in piano sound. The .mid file opens in GarageBand, MuseScore and most music apps.</div>`
+        : `<div class="small muted">The recording is kept on the device you played on.</div>`}</div>
+      ${ins.timing ? '' : `<div class="tiny muted">Tip: play with the metronome on to get a timing score.</div>`}
+    </div>`);
+}
+function insightsCard(){ // last 30 days, on the Stats tab
+  const from = key(addDays(today(), -29));
+  const list = S.sessions.filter(s => s.ins && s.date >= from);
+  if (!list.length) return '';
+  const keys = new Array(88).fill(0), vh = [0,0,0,0,0,0];
+  let n = 0, active = 0, mins = 0, L = 0, R = 0, vsum = 0;
+  for (const s of list) { const i = s.ins; i.keys.forEach((c,k) => keys[k] += c); i.vh.forEach((c,k) => vh[k] += c); n += i.n; active += Math.min(i.active, s.minutes); mins += s.minutes; L += i.hands[0]; R += i.hands[1]; vsum += i.vel * i.n; }
+  const tpts = {}; list.filter(s => s.ins.timing).forEach(s => tpts[s.date] = Math.max(tpts[s.date]||0, s.ins.timing.steady));
+  const tline = Object.entries(tpts).sort((a,b) => a[0].localeCompare(b[0]));
+  let lo = 108, hi = 21; keys.forEach((c,k) => { if (c) { lo = Math.min(lo, k+21); hi = Math.max(hi, k+21); } });
+  const agg = {n, keys, vh, hands:[L,R], vel: Math.round(vsum / Math.max(1,n)), lo, hi, pedal: Math.round(list.reduce((a,s) => a + s.ins.pedal, 0) / list.length)};
+  return `<div class="card span2"><h3>Piano insights · last 30 days</h3>
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="kpi"><div class="l">Notes played</div><div class="v">${fmtNotes(n)}</div></div>
+      <div class="kpi"><div class="l">Actively playing</div><div class="v">${Math.round(active / Math.max(1, mins) * 100)}%</div><div class="d muted">of session time</div></div>
+      <div class="kpi"><div class="l">Timing</div><div class="v">${tline.length ? tline[tline.length-1][1] + '%' : '—'}</div><div class="d muted">${tline.length ? 'latest steadiness' : 'play with the metronome'}</div></div>
+      <div class="kpi"><div class="l">Sessions</div><div class="v">${list.length}</div><div class="d muted">recorded from your piano</div></div>
+    </div>
+    <div class="stack">
+      ${tline.length >= 2 ? `<div><div class="lbl">Timing steadiness</div>${lineChart(tline, null, '%')}</div>` : ''}
+      ${insightsBody(agg)}
+    </div></div>`;
 }
 
 /* ============ UI state ============ */
@@ -1080,6 +1336,7 @@ function sessionRow(s, showDate){
       ${s.rating ? `<div class="stars-s">${'★'.repeat(s.rating)}${'☆'.repeat(5-s.rating)}</div>` : ''}
       ${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ''}
     </div>
+    ${s.ins ? `<button class="btn icon ghost" data-act="ins" data-id="${s.id}" aria-label="Insights">${icon('stats')}</button>` : ''}
     <button class="btn icon ghost" data-act="edit" data-id="${s.id}" aria-label="Edit">${icon('edit')}</button>
   </div>`;
 }
@@ -1231,6 +1488,7 @@ VIEWS.stats = () => {
       <div class="card span2"><h3>Last 30 days</h3>${barChart(v30, days30.map(d=>d.toDateString()), {goal:S.settings.goal, every:5, short:days30.map(d=>d.getDate()+(d.getDate()===1?' '+MON3[d.getMonth()]:'')), title:'Minutes per day, last 30 days'})}</div>
       <div class="card"><h3>Where your time goes</h3>${hbars(ag.focus.slice(0,8))}</div>
       <div class="card"><h3>Average by weekday</h3>${barChart(ag.wd.map(v=>Math.round(v/weeksSpan)), WD, {h:180, hi:ag.wd.indexOf(Math.max(...ag.wd)), title:'Average minutes per weekday'})}</div>
+      ${insightsCard()}
       <div class="card"><h3>Most-practiced pieces</h3>${hbars(ag.pieces.slice(0,8))}</div>
       <div class="card"><h3>When you practice</h3>${hbars(ag.tod)}<div class="tiny muted">Based on timed sessions.</div></div>
     </div>
@@ -1423,7 +1681,7 @@ function openSheet(html){
   document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
 }
-function closeSheet(){ const el = document.getElementById('scrim'); if (el) el.remove(); document.body.style.overflow = ''; draft = null; }
+function closeSheet(){ if (PLAY.id) playStop(); const el = document.getElementById('scrim'); if (el) el.remove(); document.body.style.overflow = ''; draft = null; }
 
 function logSheet(sess){
   // Active pieces become tap-to-select chips; anything else goes in the free-text field.
@@ -1438,6 +1696,7 @@ function logSheet(sess){
   openSheet(`
     <div class="row between" style="margin-bottom:14px"><h2>${isNew?'Log practice':'Edit session'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
     <div class="stack">
+      ${sess.ins ? `<div class="nudge small">${insightsSummary(sess.ins, sess.minutes)}</div>` : ''}
       <label class="f">Date <input type="date" id="f-date" value="${sess.date}" max="${key(today())}"></label>
       <div><div class="lbl">Minutes</div>
         <div class="minutes"><button class="btn" data-act="minAdj" data-d="-5">−5</button><input id="f-min" type="number" inputmode="numeric" min="1" max="600" value="${sess.minutes}"><button class="btn" data-act="minAdj" data-d="5">+5</button></div></div>
@@ -1521,7 +1780,7 @@ setInterval(() => {
 /* ============ metronome ============ */
 // Clicks are scheduled ahead on the Web Audio clock (look-ahead scheduler), so timing stays steady
 // even if the page is busy; the setInterval only tops up the queue.
-const MET = {ctx:null, playing:false, next:0, beat:0, iv:null, queue:[], taps:[]};
+const MET = {ctx:null, playing:false, next:0, beat:0, iv:null, queue:[], taps:[], clicks:[]};
 const TEMPO_NAMES = [[40,'Grave'],[60,'Largo'],[66,'Larghetto'],[76,'Adagio'],[108,'Andante'],[120,'Moderato'],[156,'Allegro'],[176,'Vivace'],[200,'Presto'],[999,'Prestissimo']];
 const tempoName = b => TEMPO_NAMES.find(([lim]) => b < lim)[1];
 
@@ -1542,6 +1801,7 @@ function metSchedule(){
     const b = MET.beat % beats;
     metClick(MET.next, beats > 1 && b === 0);
     MET.queue.push({t: MET.next, b});
+    MET.clicks.push(MET.next); if (MET.clicks.length > 48) MET.clicks.shift();
     MET.next += 60 / S.settings.metBpm;
     MET.beat++;
   }
@@ -1594,6 +1854,7 @@ function metronomeHTML(){
       <div class="met-bpm"><b id="metBpm">${s.metBpm}</b><span><span id="metName">${tempoName(s.metBpm)}</span> · BPM</span></div>
       <button class="btn icon" data-act="bpm" data-d="1" aria-label="Faster">+</button>
     </div>
+    ${MIDI.access ? `<div class="small" id="timingLive">${MIDI.rec && timingStats(MIDI.rec.timing.slice(-64)) ? timingLine(timingStats(MIDI.rec.timing.slice(-64))) : '🎯 Start a session and play along: your timing score appears here'}</div>` : ''}
     <input type="range" id="metRange" min="30" max="250" value="${s.metBpm}" aria-label="Tempo">
     <div class="row between wrap" style="gap:8px">
       <div class="row" style="gap:6px"><span class="tiny muted">Beats</span>
@@ -1610,7 +1871,7 @@ function metronomeHTML(){
 const ACT = {
   tab: el => { tab = el.dataset.tab; render(true); },
   timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; save(); keepAwake(true); render(); },
-  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; save(); metStop(); keepAwake(false); render(); } },
+  timerCancel: () => { if (confirm('Discard this practice timer?')) { S.timer = null; recDiscard(); save(); metStop(); keepAwake(false); render(); } },
   timerStop: () => {
     const T = S.timer, start = T.start, r = T.routine;
     const mins = Math.max(1, Math.round(((T.endAt || Date.now()) - start)/60000));
@@ -1618,6 +1879,7 @@ const ACT = {
     const sess = newSession(key(new Date(start)), mins, start);
     sess.bpm = T.bpm || null;
     if (T.notes) sess.notes = T.notes;
+    const ins = recFinish(sess.id, mins * 60000); if (ins) sess.ins = ins;
     if (T.auto) sess.auto = true;
     if (r) { // fill the log from the blocks you actually reached
       const reached = r.blocks.slice(0, Math.min(r.idx + 1, r.blocks.length));
@@ -1678,6 +1940,9 @@ const ACT = {
     S.deleted[rDraft.id] = Date.now(); S.routines = S.routines.filter(x => x.id !== rDraft.id);
     save(); closeSheet(); render(); toast('Routine deleted');
   },
+  ins: el => insightsSheet(el.dataset.id),
+  play: el => playRec(el.dataset.id),
+  midiExport: el => exportMidi(el.dataset.id),
   midiOn: () => midiConnect(true),
   midiOff: () => midiDisconnect(),
   pushOn: () => pushOn(),
@@ -1769,7 +2034,7 @@ const ACT = {
   },
   delSession: () => {
     if (!confirm('Delete this session? This can’t be undone.')) return;
-    S.deleted[draft.id] = Date.now();
+    S.deleted[draft.id] = Date.now(); IDB.del(draft.id);
     S.sessions = S.sessions.filter(x=>x.id!==draft.id); save(); closeSheet(); render(); toast('Session deleted');
   },
   day: el => daySheet(el.dataset.k),
@@ -1953,6 +2218,8 @@ render();
 if (S.timer) keepAwake(true);
 syncNow().then(pushRefresh);
 try { if (midiSupported() && localStorage.getItem(MIDI_LS)) midiConnect(false); } catch(e){}
+recRestore();
+IDB.keys().then(ks => { const ids = new Set(S.sessions.map(s => s.id)); (ks || []).forEach(k => { if (k !== 'current' && !ids.has(k)) IDB.del(k); }); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
