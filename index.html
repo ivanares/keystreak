@@ -388,6 +388,10 @@ body.pm-open .tabbar{display:none}
 .tr-bad{box-shadow:0 0 0 3px var(--danger)}
 .staff{width:100%;max-width:340px;height:auto}
 .staff .clef{fill:var(--text);font-family:"Noto Music","Bravura","Segoe UI Symbol","Apple Symbols",serif}
+.cf-res{text-align:center;padding:8px 0 10px;min-height:92px}
+.cf-sym{font-family:var(--display,inherit);font-size:44px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+.cf-sym::first-letter{text-transform:uppercase}
+#cfBody .pk{height:clamp(120px,22vh,180px)}
 .pk{position:relative;height:130px;margin-top:4px;touch-action:none;-webkit-user-select:none;user-select:none}
 .pk-w{position:absolute;top:0;bottom:0;background:#f7f4ee;border:1px solid #cfc7ba;border-radius:0 0 7px 7px;padding:0;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
 .pk-w span{font-size:9px;color:#8a8190;margin-bottom:5px;pointer-events:none}
@@ -1272,6 +1276,7 @@ function practiceHTML(){
       <div class="card pm-card">${metronomeHTML()}</div>
       <div class="pm-actions">
         ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
+        <button class="btn" data-act="cfOpen">🎹 What chord is this?</button>
         <button class="btn big" data-act="${T.paused ? 'timerResume' : 'timerPause'}">${T.paused ? '▶ Resume' : '⏸ Pause'}</button>
         <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
         <button class="btn ghost" data-act="timerCancel">Discard</button>
@@ -1297,7 +1302,7 @@ function viewerHTML(){
   return `<div class="pm pm-sheetmode pm-viewer" role="dialog" aria-modal="true" aria-label="Sheet music"><div class="pm-inner pm-sheet-grid">
     <div class="pm-top">
       <span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎼 <b>${esc(VIEWER)}</b>${by ? ` <span class="muted">· ${esc(by)}</span>` : ''}</span>
-      <span class="row" style="gap:6px"><button class="btn" style="padding:7px 12px" data-act="viewPractise">${icon('play')} Practise</button>
+      <span class="row" style="gap:6px"><button class="btn ghost" style="padding:7px 10px" data-act="cfOpen" title="What chord is this?">🎹</button><button class="btn" style="padding:7px 12px" data-act="viewPractise">${icon('play')} Practise</button>
         <button class="btn icon ghost" data-act="viewClose" aria-label="Close">${icon('x')}</button></span>
     </div>
     ${sheetColHTML()}
@@ -1324,6 +1329,7 @@ function practiceSheetHTML(){
       <div class="card pm-card">${metronomeHTML()}</div>
       <div class="pm-actions">
         ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
+        <button class="btn" data-act="cfOpen">🎹 What chord is this?</button>
         <button class="btn big" data-act="${T.paused ? 'timerResume' : 'timerPause'}">${T.paused ? '▶ Resume' : '⏸ Pause'}</button>
         <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
         <button class="btn ghost" data-act="timerCancel">Discard</button>
@@ -1528,6 +1534,8 @@ function midiMsg(e){
     MIDI.heard = {n, v, ch: (st & 0x0f) + 1, port: (e.target && e.target.name) || (e.currentTarget && e.currentTarget.name) || '', t: Date.now()};
     const hd = document.getElementById('midiHeard'); if (hd) hd.innerHTML = heardText();
   }
+  if (CF.open) { cfMidi(type, n, v); if (!S.timer) return; }
+  else if (type === 0x90 && v > 0) CF.midi.add(n); else if (type === 0x80 || (type === 0x90 && v === 0)) CF.midi.delete(n);
   if (TR.open) {
     if (type === 0x90 && v > 0) { TR.held.add(n); trNote(n, v, perfT); }
     else if (type === 0x80 || (type === 0x90 && v === 0)) trOff(n);
@@ -2034,7 +2042,7 @@ function readNote(d, n, perfT){
     d.score++; d.octave = (d.octave || 0) + 1; d.rts.push(perfT - d.shown);
     d.hint = `✓ ${pcName(d.target)}, though the written note is ${written}, ${Math.abs(o) === 1 ? 'one octave' : Math.abs(o) + ' octaves'} ${o > 0 ? 'lower' : 'higher'}`;
     trFlash(d, n, true); readNext(d); }
-  else { d.miss++; trFlash(d, n, false); }
+  else { d.miss++; d.hint = `✗ You played ${noteName(n)}`; trFlash(d, n, false); }
 }
 function readFinish(d){
   d.done = true;
@@ -2449,10 +2457,10 @@ function roundNext(d){
   d.round++; d.tries = 0; d.state = 'answer'; d.msg = ''; d.picked = null;
   GAME_NEXT[d.type](d);
 }
-function roundAnswer(d, ok, reveal){
+function roundAnswer(d, ok, reveal, said){ // said: what you played or tapped, shown when it's wrong
   if (d.state !== 'answer') return;
   if (ok) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = '✓ ' + reveal; }
-  else { d.tries++; d.msg = d.tries >= 3 ? reveal : 'Not quite: try again'; if (d.tries >= 3) d.state = 'reveal'; }
+  else { d.tries++; d.msg = d.tries >= 3 ? (said ? said + ' · ' : '') + reveal : (said ? said + ': not quite, try again' : 'Not quite: try again'); if (d.tries >= 3) d.state = 'reveal'; }
   if (d.state === 'reveal') setTimeout(() => { if (TR.d === d && !d.done) { roundNext(d); trRender(); } }, 1500);
 }
 function gameFinish(d){
@@ -2469,9 +2477,17 @@ function gameStart(type){
 }
 
 // ---- chord builder: hold all the notes of the chord (any octave or inversion) ----
+function heldName(pcs){
+  const list = [...pcs];
+  for (const r of list) for (const q of Object.keys(CHORDS)) {
+    const want = new Set(CHORDS[q].iv.map(i => (r + i) % 12));
+    if (setEq(want, pcs)) { const sp = CHORD_ROOTS.find(x => spPc(x) === r); return (sp ? spelled(sp, true) : pcName(r)) + ' ' + CHORDS[q].name; }
+  }
+  return list.map(pcName).join(' ');
+}
 function chordCheck(d, pcs){
   if (setEq(pcs, d.pcs)) roundAnswer(d, true, `${chordSym(d.root, d.q)} = ${chordSpell(d.root, d.q)}`);
-  else if (pcs.size >= d.pcs.size && !d.attempted) { d.attempted = true; roundAnswer(d, false, `${chordSym(d.root, d.q)} is ${chordSpell(d.root, d.q)}`); trFlash(d, -1, false); }
+  else if (pcs.size >= d.pcs.size && !d.attempted) { d.attempted = true; roundAnswer(d, false, `${chordSym(d.root, d.q)} is ${chordSpell(d.root, d.q)}`, `You played ${heldName(pcs)}`); trFlash(d, -1, false); }
 }
 function chordNoteIn(d, n){
   if (TR.tap) { d.sel.has(n) ? d.sel.delete(n) : d.sel.add(n); return; } // on-screen: build it, then tap Check
@@ -2491,7 +2507,7 @@ function chordPlay(d){
 function intervalNoteIn(d, n){
   if (d.state !== 'answer') return;
   if (n === d.target) roundAnswer(d, true, `${INTERVALS[d.iv]}: ${noteName(d.root, true)} → ${noteName(d.target, true)}`);
-  else if (n !== d.root) { roundAnswer(d, false, `It was ${noteName(d.target)}`); trFlash(d, n, false); }
+  else if (n !== d.root) { roundAnswer(d, false, `It was ${noteName(d.target)}`, `You played ${noteName(n)}`); trFlash(d, n, false); }
 }
 
 // ---- today's challenge: a different game each day ----
@@ -2595,11 +2611,11 @@ const GAME_ACT = {
     const d = TR.d; if (!d || d.state !== 'answer') return;
     TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
     if (d.type === 'ear') {
-      if (d.mode === 'note') { const ok = +el.dataset.v === d.target % 12; trFlash(d, -1, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`); }
-      else if (d.mode === 'chord') earAnswer(d, el.dataset.v === d.answer, `It was ${d.answer} (${chordWords(d.root, d.q)})`);
+      if (d.mode === 'note') { const ok = +el.dataset.v === d.target % 12; trFlash(d, -1, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You chose ${pcName(+el.dataset.v)}`); }
+      else if (d.mode === 'chord') earAnswer(d, el.dataset.v === d.answer, `It was ${d.answer} (${chordWords(d.root, d.q)})`, `You chose ${el.dataset.v}`);
     }
-    else if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`);
-    else if (d.type === 'keysig') roundAnswer(d, el.dataset.v === d.answer, `It’s ${d.answer} (${Math.abs(d.n)} ${d.n >= 0 ? 'sharp' : 'flat'}${Math.abs(d.n) === 1 ? '' : 's'})`);
+    else if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`, `You chose ${CHORDS[el.dataset.v] ? CHORDS[el.dataset.v].name : el.dataset.v}`);
+    else if (d.type === 'keysig') roundAnswer(d, el.dataset.v === d.answer, `It’s ${d.answer} (${Math.abs(d.n)} ${d.n >= 0 ? 'sharp' : 'flat'}${Math.abs(d.n) === 1 ? '' : 's'})`, `You chose ${el.dataset.v}`);
     trRender();
   },
 };
@@ -3236,10 +3252,10 @@ function earPlay(d){
   }
   synthNote(d.root, 90, 0.05, 0.7); synthNote(d.target, 90, 0.85, 0.9);
 }
-function earAnswer(d, ok, reveal){
+function earAnswer(d, ok, reveal, said){
   if (d.state !== 'answer') return;
   if (ok) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = '✓ ' + reveal; }
-  else { d.tries++; d.msg = d.tries >= 3 ? reveal : 'Not quite: try again'; if (d.tries >= 3) d.state = 'reveal'; }
+  else { d.tries++; d.msg = d.tries >= 3 ? (said ? said + ' · ' : '') + reveal : (said ? said + ': not quite, try again' : 'Not quite: try again'); if (d.tries >= 3) d.state = 'reveal'; }
   if (d.state === 'reveal') setTimeout(() => { if (TR.d !== d || d.done) return; if (d.round >= d.total) earFinish(d); else { earNext(d); trRender(); } }, 1500);
 }
 function earNote(d, n){ // from the piano or the on-screen keys
@@ -3248,10 +3264,10 @@ function earNote(d, n){ // from the piano or the on-screen keys
     if (n === d.root) return;
     const dir = d.down ? ' down' : '';
     if (n !== d.target) trFlash(d, n, false); else trFlash(d, n, true);
-    earAnswer(d, n === d.target, `${INTERVALS[d.iv]}${dir}${n === d.target ? '' : ` (${noteName(d.target)})`}`);
+    earAnswer(d, n === d.target, `${INTERVALS[d.iv]}${dir}${n === d.target ? '' : ` (${noteName(d.target)})`}`, `You played ${noteName(n)}`);
   } else if (d.mode === 'note') {
     const ok = ((n - d.target) % 12 + 12) % 12 === 0; // any octave names the note
-    trFlash(d, n, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`);
+    trFlash(d, n, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You played ${pcName(n % 12)}`);
   }
 }
 function earScreenHTML(d){
@@ -3351,6 +3367,7 @@ VIEWS.today = () => {
     : `<button class="btn primary big" data-act="timerStart">${icon('play')} Start practicing</button>
        <div class="row wrap" style="gap:8px;margin-top:8px">
          <button class="btn" style="flex:1 1 100px;min-width:0" data-act="trOpen">🎯 Train</button>
+         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="cfOpen">🎹 What chord?</button>
          <button class="btn" style="flex:1 1 100px;min-width:0" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
          <button class="btn ghost" style="flex:1 1 100px;min-width:0" data-act="logNew">${icon('plus')} Log manually</button>
        </div>`;
@@ -3633,6 +3650,111 @@ VIEWS.settings = () => {
   </div>`;
 };
 
+/* ============ chord finder: press some keys, see what chord it is ============ */
+// iv: semitones above the root; dg: which letter (0 root, 1 2nd/9th, 2 3rd, 3 4th, 4 5th, 5 6th, 6 7th) so notes are spelled right
+const CF_CHORDS = [
+  {sym:'',      name:'major',               iv:[0,4,7],        dg:[0,2,4]},
+  {sym:'m',     name:'minor',               iv:[0,3,7],        dg:[0,2,4]},
+  {sym:'°',     name:'diminished',          iv:[0,3,6],        dg:[0,2,4]},
+  {sym:'+',     name:'augmented',           iv:[0,4,8],        dg:[0,2,4]},
+  {sym:'sus2',  name:'suspended 2nd',       iv:[0,2,7],        dg:[0,1,4]},
+  {sym:'sus4',  name:'suspended 4th',       iv:[0,5,7],        dg:[0,3,4]},
+  {sym:'5',     name:'power chord (no 3rd)', iv:[0,7],         dg:[0,4]},
+  {sym:'7',     name:'dominant 7th',        iv:[0,4,7,10],     dg:[0,2,4,6]},
+  {sym:'maj7',  name:'major 7th',           iv:[0,4,7,11],     dg:[0,2,4,6]},
+  {sym:'m7',    name:'minor 7th',           iv:[0,3,7,10],     dg:[0,2,4,6]},
+  {sym:'m7♭5',  name:'half-diminished 7th', iv:[0,3,6,10],     dg:[0,2,4,6]},
+  {sym:'°7',    name:'diminished 7th',      iv:[0,3,6,9],      dg:[0,2,4,6]},
+  {sym:'m(maj7)', name:'minor major 7th',   iv:[0,3,7,11],     dg:[0,2,4,6]},
+  {sym:'7sus4', name:'dominant 7th, suspended 4th', iv:[0,5,7,10], dg:[0,3,4,6]},
+  {sym:'6',     name:'major 6th',           iv:[0,4,7,9],      dg:[0,2,4,5]},
+  {sym:'m6',    name:'minor 6th',           iv:[0,3,7,9],      dg:[0,2,4,5]},
+  {sym:'add9',  name:'major, added 9th',    iv:[0,2,4,7],      dg:[0,1,2,4]},
+  {sym:'m(add9)', name:'minor, added 9th',  iv:[0,2,3,7],      dg:[0,1,2,4]},
+  {sym:'9',     name:'dominant 9th',        iv:[0,2,4,7,10],   dg:[0,1,2,4,6]},
+  {sym:'maj9',  name:'major 9th',           iv:[0,2,4,7,11],   dg:[0,1,2,4,6]},
+  {sym:'m9',    name:'minor 9th',           iv:[0,2,3,7,10],   dg:[0,1,2,4,6]},
+  {sym:'7',     name:'dominant 7th (no 5th)', iv:[0,4,10],     dg:[0,2,6], no5:true},
+  {sym:'maj7',  name:'major 7th (no 5th)',  iv:[0,4,11],       dg:[0,2,6], no5:true},
+  {sym:'m7',    name:'minor 7th (no 5th)',  iv:[0,3,10],       dg:[0,2,6], no5:true},
+];
+// how to spell each root: flats for most black keys, but C♯ / G♯ / F♯ minor read better than D♭ / A♭ / G♭ minor
+const CF_ROOT = [[0,0],[1,-1],[1,0],[2,-1],[2,0],[3,0],[3,1],[4,0],[5,-1],[5,0],[6,-1],[6,0]];
+const CF_ROOT_MINOR = {1: [0,1], 8: [4,1], 3: [2,-1], 10: [6,-1]};
+function cfRootSp(pc, c){ return (c.iv[1] === 3 && CF_ROOT_MINOR[pc]) || CF_ROOT[pc]; }
+function cfTone(rootSp, semis, dg){ // letter + accidental for a chord tone
+  const L = (rootSp[0] + dg) % 7, want = (spPc(rootSp) + semis) % 12;
+  let a = ((want - LET_PC[L]) % 12 + 12) % 12; if (a > 6) a -= 12;
+  return Math.abs(a) > 2 ? null : [L, a];
+}
+function chordFind(notes){
+  const ns = [...notes].sort((a, b) => a - b);
+  if (!ns.length) return null;
+  const bass = ns[0] % 12, pcs = [...new Set(ns.map(n => n % 12))];
+  if (pcs.length === 1) return {kind: 'note', sym: pcName(bass, true), name: ns.length > 1 ? 'Octaves' : noteName(ns[0])};
+  if (pcs.length === 2 && ns.length === 2) {
+    const d = ns[1] - ns[0], iv = d % 12 === 0 && d ? 12 : d % 12;
+    if (iv !== 7) return {kind: 'interval', sym: INTERVALS[iv], name: `${noteName(ns[0], true)} – ${noteName(ns[1], true)}${d > 12 ? ' (plus an octave)' : ''}`};
+  }
+  const found = [];
+  for (const r of pcs) {
+    const set = new Set(pcs.map(p => (p - r + 12) % 12));
+    CF_CHORDS.forEach((c, i) => {
+      if (c.iv.length !== set.size || !c.iv.every(x => set.has(x))) return;
+      const rsp = cfRootSp(r, c), tones = c.iv.map((s, k) => cfTone(rsp, s, c.dg[k]));
+      if (tones.some(t => !t)) return;
+      const inv = r === bass ? 0 : c.dg[c.iv.indexOf((bass - r + 12) % 12)];
+      // the one most people would call it: bass is the root, then a simple chord, then fewer accidentals
+      const score = (r === bass ? 0 : 10) + (c.no5 ? 3 : 0) + i * 0.1 + tones.reduce((a, t) => a + Math.abs(t[1]), 0) * 0.5;
+      found.push({r, c, rsp, tones, inv, score});
+    });
+  }
+  if (!found.length) {
+    if (pcs.length === 2) { const d = (pcs.find(p => p !== bass) - bass + 12) % 12; return {kind: 'interval', sym: INTERVALS[d], name: ns.map(n => noteName(n, true)).join(' – ')}; }
+    return {kind: 'none', sym: '?', name: 'Not a chord I know', notes: ns.map(n => noteName(n, true)).join(' · ')};
+  }
+  found.sort((a, b) => a.score - b.score);
+  const label = f => {
+    const root = spelled(f.rsp, true), bassTone = f.tones[f.c.iv.indexOf((bass - f.r + 12) % 12)];
+    return {sym: root + f.c.sym + (f.r === bass ? '' : '/' + spelled(bassTone, true)), name: `${spelled(f.rsp)} ${f.c.name}`};
+  };
+  const best = found[0], L = label(best);
+  const invName = {0: 'root position', 2: '1st inversion (3rd in the bass)', 4: '2nd inversion (5th in the bass)', 6: '3rd inversion (7th in the bass)', 1: '2nd/9th in the bass', 3: '4th in the bass', 5: '6th in the bass'}[best.inv];
+  const odd = f => f.tones.some(([l, a]) => Math.abs(a) > 1 || (a === 1 && (l === 2 || l === 6)) || (a === -1 && (l === 0 || l === 3))); // E♯ B♯ C♭ F♭: hard to read
+  const seen = new Set([L.sym]), alts = found.slice(1).filter(f => !odd(f)).map(label).filter(x => !seen.has(x.sym) && seen.add(x.sym)).slice(0, 3);
+  return {kind: 'chord', sym: L.sym, name: L.name, inv: invName, spell: best.tones.map(t => spelled(t, true)).join(' – '), root: best.r, alts};
+}
+
+const CF = {open: false, notes: new Set(), midi: new Set()};
+function cfKeysRange(){
+  let lo = 48, hi = 71;
+  for (const n of CF.notes) { if (n < lo) lo = n - n % 12; if (n > hi) hi = n - n % 12 + 11; }
+  return [lo, hi];
+}
+function cfBodyHTML(){
+  const f = chordFind(CF.notes), [lo, hi] = cfKeysRange(), marks = {};
+  CF.notes.forEach(n => marks[n] = f && f.kind === 'chord' && n % 12 === f.root ? 'root' : 'ok');
+  const keys = pianoKeys(lo, hi, marks).replace(/data-act="trKey"/g, 'data-act="cfKey"');
+  const res = !f ? `<div class="cf-sym muted">—</div><div class="small muted">${MIDI.access && pianoState() === 'on' ? 'Hold some keys on your piano, or tap them below' : 'Tap some keys below'}</div>`
+    : `<div class="cf-sym">${esc(f.sym)}</div><div class="small"><b>${esc(f.name)}</b>${f.inv ? ` · ${esc(f.inv)}` : ''}</div>
+       ${f.spell ? `<div class="small muted" style="margin-top:4px">${esc(f.spell)}</div>` : ''}${f.notes ? `<div class="small muted" style="margin-top:4px">${esc(f.notes)}</div>` : ''}
+       ${f.alts && f.alts.length ? `<div class="tiny muted" style="margin-top:6px">Also read as ${f.alts.map(a => `<b>${esc(a.sym)}</b>`).join(', ')}</div>` : ''}`;
+  return `<div class="cf-res" aria-live="polite">${res}</div>${keys}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn" style="flex:1" data-act="cfPlay" ${CF.notes.size ? '' : 'disabled'}>🔊 Hear it</button><button class="btn ghost" style="flex:1" data-act="cfClear" ${CF.notes.size ? '' : 'disabled'}>Clear</button></div>`;
+}
+function cfUpdate(){ const el = document.getElementById('cfBody'); if (el) el.innerHTML = cfBodyHTML(); else CF.open = false; }
+function cfOpen(){
+  CF.notes = new Set([...CF.midi]); // keys you're already holding count
+  openSheet(`<div class="row between" style="margin-bottom:6px"><h2>What chord is this?</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div id="cfBody">${cfBodyHTML()}</div>`);
+  CF.open = true;
+}
+function cfMidi(type, n, v){ // notes from the piano while the finder is open
+  if (type === 0x90 && v > 0) { if (!CF.midi.size) CF.notes = new Set(); CF.midi.add(n); CF.notes.add(n); cfUpdate(); }
+  else if (type === 0x80 || (type === 0x90 && v === 0)) CF.midi.delete(n); // let go: the chord stays on screen until you play the next one
+}
+function cfTap(n){ if (CF.notes.has(n)) CF.notes.delete(n); else { CF.notes.add(n); synthNote(n, 80, 0, 0.5); } cfUpdate(); }
+
 /* ============ sheet (log / edit / day) ============ */
 function openSheet(html){
   closeSheet();
@@ -3643,7 +3765,7 @@ function openSheet(html){
   document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
 }
-function closeSheet(){ if (PLAY.id) playStop(); const el = document.getElementById('scrim'); if (el) el.remove(); document.body.style.overflow = ''; draft = null; }
+function closeSheet(){ CF.open = false; if (PLAY.id) playStop(); const el = document.getElementById('scrim'); if (el) el.remove(); document.body.style.overflow = ''; draft = null; }
 
 function logSheet(sess){
   // Active pieces become tap-to-select chips; anything else goes in the free-text field.
@@ -3983,6 +4105,10 @@ function metronomeHTML(){
 
 /* ============ actions ============ */
 const ACT = {
+  cfOpen: () => cfOpen(),
+  cfKey: () => {},
+  cfClear: () => { CF.notes = new Set(); cfUpdate(); },
+  cfPlay: () => { const ns = [...CF.notes].sort((a, b) => a - b); ns.forEach(n => synthNote(n, 80, 0.02, 1.1)); ns.forEach((n, i) => synthNote(n, 72, 1.3 + i * 0.3, 0.45)); },
   tab: el => { tab = el.dataset.tab; render(true); },
   timerPause: () => timerPause(),
   timerResume: () => timerResume(),
@@ -4311,6 +4437,7 @@ const ACT = {
 };
 
 Object.assign(ACT, TR_ACT, GAME_ACT);
+document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('[data-act=cfKey]'); if (!k) return; e.preventDefault(); cfTap(+k.dataset.n); });
 document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n); });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
