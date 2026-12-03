@@ -1,5 +1,6 @@
 // Offline support: network-first for the page, cache-first for everything else.
-const CACHE = 'keystreak-v24';
+const CACHE = 'keystreak-v25';
+const SOUNDS = 'keystreak-sounds-1'; // the piano recordings: kept across app updates
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -8,7 +9,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== SOUNDS).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -34,7 +35,7 @@ self.addEventListener('fetch', e => {
     caches.match(req).then(hit => hit || fetch(req).then(res => {
       if (res.ok || res.type === 'opaque') {
         const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(req, copy));
+        caches.open(url.pathname.includes('/sounds/') ? SOUNDS : CACHE).then(c => c.put(req, copy));
       }
       return res;
     }))

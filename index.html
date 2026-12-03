@@ -1771,22 +1771,14 @@ async function playRec(id){
   }
   audioUnlock();
   const c = MET.ctx, notes = recNotes(rec.ev), t0 = c.currentTime + 0.2, first = notes.length ? notes[0].start : 0;
-  const out = c.createGain(); out.gain.value = 0.32; out.connect(c.destination);
+  const out = c.createGain(); out.gain.value = GRAND.buf.size ? 0.6 : 0.32; out.connect(c.destination); grandLoad();
   PLAY.out = out; PLAY.id = id; let i = 0;
   const b = document.getElementById('playBtn'); if (b) b.innerHTML = `${icon('stop')} Stop`;
   const tick = () => { // schedule in small windows so long recordings stay light
     const horizon = c.currentTime + 1.2;
     while (i < notes.length && t0 + (notes[i].start - first)/1000 < horizon) {
       const x = notes[i++], s = t0 + (x.start - first)/1000, e = Math.max(s + 0.08, t0 + (x.end - first)/1000);
-      const f = 440 * Math.pow(2, (x.n - 69)/12), g = c.createGain(), amp = 0.08 + (x.v/127) * 0.5;
-      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
-      g.gain.setTargetAtTime(amp * 0.25, s + 0.01, 0.25 + (108 - x.n) / 90); // brighter notes fade faster
-      g.gain.setTargetAtTime(0.0001, e, 0.07);
-      g.connect(out);
-      [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12]].forEach(([mul, type, lvl]) => {
-        const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = f * mul; og.gain.value = lvl;
-        o.connect(og); og.connect(g); o.start(s); o.stop(e + 0.5);
-      });
+      voice(c, x.n, x.v, s, e, out);
     }
     if (i >= notes.length && c.currentTime > t0 + (notes[notes.length-1].end - first)/1000 + 0.6) playStop();
   };
@@ -1901,17 +1893,47 @@ const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training', c
 const rnd = n => Math.floor(Math.random() * n);
 const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
 
+// Grand piano sound: Salamander Grand Piano (Yamaha C5) by Alexander Holm, CC-BY 3.0. One recording every
+// three semitones (A1–C7); notes in between are the nearest recording, slightly retuned.
+const GRAND = {buf: new Map(), state: 'idle'};
+const GRAND_NOTES = (() => { const out = [], nm = {0: 'C', 3: 'Ds', 6: 'Fs', 9: 'A'}; for (let n = 33; n <= 96; n += 3) out.push([n, nm[n % 12] + (Math.floor(n / 12) - 1)]); return out; })();
+function grandLoad(){
+  if (GRAND.state !== 'idle' || !window.OfflineAudioContext && !window.webkitOfflineAudioContext) return;
+  GRAND.state = 'loading';
+  const dec = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 44100); // decode without waking the speakers
+  const order = GRAND_NOTES.slice().sort((a, b) => Math.abs(a[0] - 60) - Math.abs(b[0] - 60)); // middle of the keyboard first
+  Promise.all(order.map(([n, f]) => fetch(`sounds/piano/${f}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+    .then(ab => new Promise((ok, no) => { const p = dec.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }))
+    .then(b => GRAND.buf.set(n, b)).catch(() => {})))
+    .then(() => { GRAND.state = GRAND.buf.size ? 'ready' : 'idle'; });
+}
+function grandNear(n){ let best = null, d = 99; for (const k of GRAND.buf.keys()) { const x = Math.abs(k - n); if (x < d) { d = x; best = k; } } return d <= 4 ? best : null; }
+// one note: from the recordings when they're loaded, otherwise the simple built-in tone
+function voice(c, n, v, s, e, dest){
+  const k = grandNear(n);
+  if (k !== null) {
+    const src = c.createBufferSource(), g = c.createGain(), amp = 0.12 + Math.pow(v / 127, 1.5) * 0.9;
+    src.buffer = GRAND.buf.get(k); src.playbackRate.value = Math.pow(2, (n - k) / 12);
+    g.gain.setValueAtTime(amp, s); g.gain.setTargetAtTime(0.0001, e, 0.12); // key let go: the damper stops the string
+    src.connect(g); g.connect(dest); src.start(s); src.stop(e + 1.2);
+    return;
+  }
+  grandLoad();
+  const f = 440 * Math.pow(2, (n - 69) / 12), g = c.createGain(), amp = 0.08 + (v / 127) * 0.45;
+  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
+  g.gain.setTargetAtTime(amp * 0.25, s + 0.01, 0.25 + (108 - n) / 90); g.gain.setTargetAtTime(0.0001, e, 0.07);
+  g.connect(dest);
+  [[1,'triangle',1], [2,'sine',0.35], [3,'sine',0.12]].forEach(([m, t, l]) => {
+    const o = c.createOscillator(), og = c.createGain(); o.type = t; o.frequency.value = f * m; og.gain.value = l;
+    o.connect(og); og.connect(g); o.start(s); o.stop(e + 0.5);
+  });
+}
+document.addEventListener('pointerdown', () => grandLoad(), {once: true, capture: true}); // get the recordings ready on your first tap
 function synthNote(n, v = 90, when = 0, dur = 0.6){
   if (pianoSound()) return pianoNote(n, v, when * 1000 + 20, dur * 1000); // play it on the piano itself
   audioUnlock();
-  const c = MET.ctx, s = c.currentTime + 0.02 + when, f = 440 * Math.pow(2, (n - 69) / 12), g = c.createGain(), amp = 0.1 + v / 127 * 0.4;
-  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(amp, s + 0.006);
-  g.gain.setTargetAtTime(amp * 0.25, s + 0.01, 0.3); g.gain.setTargetAtTime(0.0001, s + dur, 0.08);
-  g.connect(c.destination);
-  [[1,'triangle',1], [2,'sine',0.35], [3,'sine',0.12]].forEach(([m, t, l]) => {
-    const o = c.createOscillator(), og = c.createGain(); o.type = t; o.frequency.value = f * m; og.gain.value = l;
-    o.connect(og); og.connect(g); o.start(s); o.stop(s + dur + 0.5);
-  });
+  const c = MET.ctx, s = c.currentTime + 0.02 + when;
+  voice(c, n, v, s, s + dur, c.destination);
 }
 
 // On-screen keyboard: works as input without a MIDI piano, and shows targets/feedback with one.
@@ -1966,7 +1988,7 @@ function trGo(screen, d){ TR.screen = screen; TR.d = d || null; trRender(); }
 function trFlash(d, n, ok){ d.flash = {n, ok}; clearTimeout(TR.ft); TR.ft = setTimeout(() => { if (TR.d === d) { d.flash = null; trRender(); } }, 350); }
 function trSave(result){
   const before = compute();
-  S.drills.push({id: uid(), date: key(today()), ts: Date.now(), ...result});
+  S.drills.push({id: uid(), date: key(today()), ts: Date.now(), ...result, ...(ROUTED[result.type] ? {inp: routeOf(result.type)} : {})});
   if (S.drills.length > 1000) S.drills.splice(0, S.drills.length - 1000);
   save(); celebrate(before);
 }
@@ -1982,7 +2004,12 @@ function trNote(n, v, perfT){
   else if (d.type === 'interval') intervalNoteIn(d, n);
   trRender();
 }
-function trKeyTap(n){ synthNote(n, 80, 0, 0.5); TR.tap = true; try { trNote(n, 80, performance.now()); } finally { TR.tap = false; } }
+function pianoOnly(d){ // true (and a hint) when this round is on the piano route
+  if (!d || d.done || routeOf(d.type) !== 'piano' || !Number.isInteger(d.level)) return false;
+  toast(pianoState() === 'on' ? '🎹 Piano route: answer on your piano' : '🎹 Piano route: connect your piano, or switch to On screen');
+  return true;
+}
+function trKeyTap(n){ if (pianoOnly(TR.d)) return; synthNote(n, 80, 0, 0.5); TR.tap = true; try { trNote(n, 80, performance.now()); } finally { TR.tap = false; } }
 
 // ---- scale checker ----
 function scaleSeq(tonic, mode, oct){
@@ -2061,7 +2088,7 @@ function earFinish(d){
 }
 
 // ---- history ----
-function bestDrill(type, f = () => true){ const l = S.drills.filter(x => x.type === type && f(x)); return l.length ? l.reduce((a, b) => (b.score > a.score ? b : a)) : null; }
+function bestDrill(type, f = () => true){ const l = S.drills.filter(x => x.type === type && onRoute(type, x) && f(x)); return l.length ? l.reduce((a, b) => (b.score > a.score ? b : a)) : null; }
 function trainStreak(){
   const days = new Set(S.drills.map(x => x.date)); let k = days.has(key(today())) ? today() : addDays(today(), -1), n = 0;
   while (days.has(key(k))) { n++; k = addDays(k, -1); }
@@ -2238,11 +2265,11 @@ const TR_ACT = {
     if (t === 'scale') {
       trGo('scale', {type:'scale', pc: TR.pc ?? 0, mode: TR.mode || 'major', oct: TR.oct, seq: null, pos: 0, times: [], vels: [], errors: 0});
     } else if (t === 'read') {
-      TR.lv.read = curLevel('read');
+      TR.lv['read' + routeOf('read')] = curLevel('read');
       const d = levelRound('read', {score: 0, miss: 0, rts: [], end: Date.now() + 60000});
       readNext(d); trGo('read', d);
     } else if (t === 'ear') {
-      TR.lv.ear = curLevel('ear');
+      TR.lv['ear' + routeOf('ear')] = curLevel('ear');
       const d = levelRound('ear', {round: 0, total: 10, score: 0, rootDeal: rootDeck(55, 67), pcDeal: makeDeck([...Array(12).keys()], x => x)}); earNext(d); trGo('ear', d);
     } else if (GAME_INFO[t]) gameStart(t);
   },
@@ -2470,7 +2497,7 @@ function gameFinish(d){
   trGo(d.type + '-result', {...d, prev});
 }
 function gameStart(type){
-  TR.lv[type] = curLevel(type);
+  TR.lv[type + (routeOf(type) || '')] = curLevel(type);
   const d = levelRound(type, {round: 0, total: 10, score: 0,
     rootDeal: type === 'interval' ? rootDeck(60, 71, true) : type === 'chordear' ? rootDeck(50, 61) : null});
   roundNext(d); trGo(type, d);
@@ -2602,8 +2629,9 @@ function gamesHTML(sc, d){
   return part === 'setup' ? gameSetupHTML(t) : part === 'result' ? gameResultHTML(d) : gamePlayHTML(d);
 }
 const GAME_ACT = {
-  trLevel: el => { TR.lv[el.dataset.k] = +el.dataset.v; trRender(); },
-  trLevelUp: el => { TR.lv[el.dataset.k] = +el.dataset.v; ACT.trStart({dataset: {v: el.dataset.k}}); },
+  trLevel: el => { TR.lv[el.dataset.k + (routeOf(el.dataset.k) || '')] = +el.dataset.v; trRender(); },
+  trRoute: el => { ROUTE[el.dataset.k] = el.dataset.v; trRender(); },
+  trLevelUp: el => { TR.lv[el.dataset.k + (routeOf(el.dataset.k) || '')] = +el.dataset.v; ACT.trStart({dataset: {v: el.dataset.k}}); },
   trChordCheck: () => { const d = TR.d; if (d && d.type === 'chord' && d.state === 'answer') { d.attempted = false; chordCheck(d, new Set([...d.sel].map(n => n % 12))); if (d.state === 'answer') d.sel = new Set(); trRender(); } },
   trChordClear: () => { if (TR.d) { TR.d.sel = new Set(); trRender(); } },
   trChordReplay: () => TR.d && chordPlay(TR.d),
@@ -2611,7 +2639,7 @@ const GAME_ACT = {
     const d = TR.d; if (!d || d.state !== 'answer') return;
     TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
     if (d.type === 'ear') {
-      if (d.mode === 'note') { const ok = +el.dataset.v === d.target % 12; trFlash(d, -1, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You chose ${pcName(+el.dataset.v)}`); }
+      if (d.mode === 'note') { if (pianoOnly(d)) return; const ok = +el.dataset.v === d.target % 12; trFlash(d, -1, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You chose ${pcName(+el.dataset.v)}`); }
       else if (d.mode === 'chord') earAnswer(d, el.dataset.v === d.answer, `It was ${d.answer} (${chordWords(d.root, d.q)})`, `You chose ${el.dataset.v}`);
     }
     else if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`, `You chose ${CHORDS[el.dataset.v] ? CHORDS[el.dataset.v].name : el.dataset.v}`);
@@ -3180,25 +3208,38 @@ function starsOf(type, x){
   if (type === 'read') { const a = x.acc ?? 0; return x.score >= 35 && a >= 95 ? 3 : x.score >= 28 && a >= 90 ? 2 : x.score >= 20 && a >= 85 ? 1 : 0; }
   return x.score >= 10 ? 3 : x.score >= 9 ? 2 : x.score >= 7 ? 1 : 0;
 }
+const ROUTED = {read: 1, ear: 1, interval: 1, chord: 1};
+const ROUTE = {};
+const routeOf = type => ROUTED[type] ? (ROUTE[type] || (pianoState() === 'on' ? 'piano' : 'screen')) : null;
+// a result belongs to the route it was played on; results from before routes existed count for both
+const onRoute = (type, x) => !ROUTED[type] || !x.inp || x.inp === routeOf(type);
+const routeLabel = r => r === 'piano' ? '🎹 With piano' : '📱 On screen';
+function routePicker(type){
+  if (!ROUTED[type]) return '';
+  const r = routeOf(type);
+  return `<div class="lbl">How you answer</div>
+    <div class="seg" role="group" aria-label="How you answer" style="margin-bottom:6px">${['piano', 'screen'].map(x => `<button class="${x === r ? 'on' : ''}" data-act="trRoute" data-k="${type}" data-v="${x}">${routeLabel(x)}</button>`).join('')}</div>
+    <div class="tiny muted" style="margin-bottom:12px">${r === 'piano' ? 'Answer on your piano. Its stars and levels are kept apart from on-screen play.' : 'Tap the keys on screen. Its stars and levels are kept apart from piano play.'}</div>`;
+}
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 const twoStarRule = type => type === 'read' ? '28 notes at 90%' : '9/10';
 // a level is beaten with ★★ on two different days: one lucky round isn't enough
 const UNLOCK_DAYS = 2;
-const levelDays = (type, lv) => new Set(S.drills.filter(x => x.type === type && x.level === lv && starsOf(type, x) >= 2).map(x => x.date)).size;
-const bestStars = (type, lv) => S.drills.filter(x => x.type === type && x.level === lv).reduce((m, x) => Math.max(m, starsOf(type, x)), 0);
+const levelDays = (type, lv) => new Set(S.drills.filter(x => x.type === type && x.level === lv && onRoute(type, x) && starsOf(type, x) >= 2).map(x => x.date)).size;
+const bestStars = (type, lv) => S.drills.filter(x => x.type === type && x.level === lv && onRoute(type, x)).reduce((m, x) => Math.max(m, starsOf(type, x)), 0);
 function topLevel(type){
   const L = GAME_LEVELS[type]; let n = 0;
   while (n < L.length - 1 && levelDays(type, n) >= UNLOCK_DAYS) n++;
   return n;
 }
-const curLevel = type => { const top = topLevel(type), v = TR.lv[type]; return Number.isInteger(v) && v <= top ? v : top; };
+const curLevel = type => { const top = topLevel(type), v = TR.lv[type + (routeOf(type) || '')]; return Number.isInteger(v) && v <= top ? v : top; };
 const unlockLine = (type, top) => {
   const L = GAME_LEVELS[type]; if (top >= L.length - 1) return 'All levels unlocked 🎉';
   return `Unlock level ${top + 2}: ★★ (${twoStarRule(type)}) on level ${top + 1} on ${UNLOCK_DAYS} different days · ${Math.min(levelDays(type, top), UNLOCK_DAYS)} of ${UNLOCK_DAYS} done`;
 };
 function levelPicker(type){
   const top = topLevel(type), cur = curLevel(type), L = GAME_LEVELS[type];
-  return `<div class="lbl">Level</div>
+  return `${routePicker(type)}<div class="lbl">Level</div>
     <div class="lv-row">${L.map((l, i) => { const st = bestStars(type, i);
       return `<button class="lv ${i === cur ? 'on' : ''}" data-act="trLevel" data-k="${type}" data-v="${i}" ${i > top ? 'disabled' : ''} title="${esc(l.name)}" aria-label="Level ${i + 1}: ${esc(l.name)}${i > top ? ' (locked)' : ''}"><b>${i > top ? '🔒' : i + 1}</b>${i <= top ? `<span>${starText(st)}</span>` : ''}</button>`; }).join('')}</div>
     <div class="small" style="margin-top:8px"><b>Level ${cur + 1}:</b> ${esc(L[cur].name)}</div>
@@ -3211,9 +3252,9 @@ function levelUpHTML(d){
   if (now > d.topBefore) return `${stars}<div class="nudge small tr-full">🎉 <b>Level ${now + 1} unlocked:</b> ${esc(L[now].name)}</div>
     <div class="tr-full"><button class="btn primary big" data-act="trLevelUp" data-k="${d.type}" data-v="${now}">Play level ${now + 1}</button></div>`;
   const note = d.level !== now || now >= L.length - 1 ? '' : st >= 2 ? ` · counts toward level ${now + 2} (${Math.min(levelDays(d.type, now), UNLOCK_DAYS)} of ${UNLOCK_DAYS} days)` : ` · ★★ needs ${twoStarRule(d.type)}`;
-  return `${stars}<div class="tiny muted tr-full" style="text-align:center">Level ${d.level + 1}: ${esc(L[d.level].name)}${note}</div>`;
+  return `${stars}<div class="tiny muted tr-full" style="text-align:center">${ROUTED[d.type] ? routeLabel(routeOf(d.type)) + ' · ' : ''}Level ${d.level + 1}: ${esc(L[d.level].name)}${note}</div>`;
 }
-const levelBadge = t => `Level ${topLevel(t) + 1}/${GAME_LEVELS[t].length}`;
+const levelBadge = t => `${ROUTED[t] ? (routeOf(t) === 'piano' ? '🎹 ' : '📱 ') : ''}Level ${topLevel(t) + 1}/${GAME_LEVELS[t].length}`;
 // a fresh deck of questions for one round at one level
 function dealerFor(type, lv){
   const L = GAME_LEVELS[type][lv], items = [];
@@ -3644,7 +3685,8 @@ VIEWS.settings = () => {
           ${syncOn() ? '' : '<button class="btn" data-act="demo">Load demo data</button>'}
           <button class="btn danger" data-act="reset">Erase everything</button>
         </div>
-        <div class="tiny muted" style="margin-top:14px">To install: on iPhone/iPad tap Share → <i>Add to Home Screen</i>; on Android tap ⋮ → <i>Install app</i>.</div>
+        <div class="tiny muted" style="margin-top:14px">Piano sound: <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> by Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> (shortened to every 3rd note).</div>
+        <div class="tiny muted" style="margin-top:6px">To install: on iPhone/iPad tap Share → <i>Add to Home Screen</i>; on Android tap ⋮ → <i>Install app</i>.</div>
       </div>
     </div>
   </div>`;
