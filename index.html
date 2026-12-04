@@ -1541,7 +1541,7 @@ function midiMsg(e){
   if (CF.open) { cfMidi(type, n, v); if (!S.timer) return; }
   else if (type === 0x90 && v > 0) CF.midi.add(n); else if (type === 0x80 || (type === 0x90 && v === 0)) CF.midi.delete(n);
   if (TR.open) {
-    if (type === 0x90 && v > 0) { TR.held.add(n); trNote(n, v, perfT); }
+    if (type === 0x90 && v > 0) { if (screenOnly(TR.d)) return; TR.held.add(n); trNote(n, v, perfT); }
     else if (type === 0x80 || (type === 0x90 && v === 0)) trOff(n);
     return;
   }
@@ -2079,8 +2079,16 @@ function scaleFinish(d){
 }
 
 // ---- note reading ----
+// Notes you missed or were slow on in your last rounds at this level (and route): they come up more often.
+function readWeak(level){
+  const w = {};
+  S.drills.filter(x => x.type === 'read' && x.level === level && onRoute('read', x) && x.weak).slice(-8)
+    .forEach((x, i, a) => x.weak.forEach(k => { w[k] = (w[k] || 0) + (i >= a.length - 3 ? 2 : 1); })); // recent rounds count more
+  return w;
+}
+const readNoteLabel = k => { const [clef, n] = k.split(':'); return `${noteName(+n)}${clef === 'bass' ? ' (bass)' : ''}`; };
 function readNext(d){
-  const it = d.deal(); d.cur = it.clef; d.target = it.n; d.shown = performance.now();
+  const it = d.deal(); d.cur = it.clef; d.target = it.n; d.shown = performance.now(); d.slip = false;
 }
 // on-screen keyboard for the clef in play, wide enough for this level's notes
 function readKeys(d){
@@ -2090,6 +2098,9 @@ function readKeys(d){
   return [lo, hi];
 }
 function readNote(d, n, perfT){
+  const id = d.cur + ':' + d.target;
+  if (n !== d.target && ((n - d.target) % 12 + 12) % 12 !== 0) { if (!d.slip) { d.slip = true; (d.missed = d.missed || {})[id] = (d.missed[id] || 0) + 1; } }
+  else (d.times = d.times || []).push([id, perfT - d.shown]);
   if (n === d.target) { d.score++; d.rts.push(perfT - d.shown); d.hint = ''; trFlash(d, n, true); readNext(d); }
   else if (((n - d.target) % 12 + 12) % 12 === 0) { // right note name, other octave
     const o = (n - d.target) / 12, written = noteName(d.target);
@@ -2102,8 +2113,12 @@ function readFinish(d){
   d.done = true;
   const acc = clamp01(d.score / Math.max(1, d.score + d.miss) * 100), rt = d.rts.length ? Math.round(d.rts.reduce((a, b) => a + b, 0) / d.rts.length) : null;
   const prev = bestDrill('read', x => x.level === d.level);
-  trSave({type:'read', level: d.level, score: d.score, miss: d.miss, acc, rt, octave: d.octave || 0});
-  trGo('read-result', {...d, acc, rt, prev});
+  // weak notes: the ones you got wrong, then the ones that took much longer than your average (right first time)
+  const missed = Object.entries(d.missed || {}).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const slow = rt ? (d.times || []).filter(([id, t]) => t > Math.max(rt * 1.8, rt + 1200) && !missed.includes(id)).sort((a, b) => b[1] - a[1]).map(x => x[0]) : [];
+  const weak = [...new Set([...missed, ...slow])].slice(0, 6);
+  trSave({type:'read', level: d.level, score: d.score, miss: d.miss, acc, rt, octave: d.octave || 0, weak});
+  trGo('read-result', {...d, acc, rt, prev, weakMissed: missed.slice(0, 6), weakSlow: [...new Set(slow)].filter(x => !missed.includes(x)).slice(0, 4)});
 }
 
 // ---- ear training ----
@@ -2157,6 +2172,7 @@ function trainerHTML(){
         <button class="tr-card" data-act="trSetup" data-v="read"><span class="tr-ic">🎵</span><b>Note reading</b><span>A note appears on the staff: play it. As many as you can in 60 seconds.</span><em>${levelBadge('read')}${br ? ` · best ${br.score} notes` : ''}</em></button>
         <button class="tr-card" data-act="trSetup" data-v="ear"><span class="tr-ic">👂</span><b>Ear training</b><span>Intervals first; at the top levels, name notes and chords just by hearing them.</span><em>${levelBadge('ear')}${be ? ` · best ${be.score}/${be.total}` : ''}</em></button>
         ${gameCards()}
+        <button class="tr-card" data-act="cfOpen"><span class="tr-ic">🔎</span><b>What chord is this?</b><span>Press some keys, on your piano or on screen, and see the chord’s name.</span><em>Chord finder</em></button>
       </div>
       ${recent.length ? `<div class="card pm-card"><div class="lbl">Recent results</div>${recent.map(x => `<div class="tr-rec"><span>${drillLabel(x)}</span><span class="muted tiny">${ago(x.ts)}</span><b>${drillScore(x)}</b></div>`).join('')}</div>` : ''}
       <div class="tiny muted">Time spent here counts as practice when you close the trainer.</div>`;
@@ -2221,11 +2237,12 @@ function trainerHTML(){
     body = trHeader('🎵 Note reading', true) + `<div class="tr-grid">
       <div class="card pm-card">
         ${levelPicker('read')}
-        <div class="small muted" style="margin-top:12px">Play each note you see on the ${hasPiano() ? 'piano' : 'on-screen keyboard'}. The right note in another octave counts too, with a hint. A wrong note doesn’t skip it: find the right one.</div>
+        <div class="small muted" style="margin-top:12px">Play each note you see on the ${usePiano('read') ? 'piano' : 'on-screen keyboard'}. The right note in another octave counts too, with a hint. A wrong note doesn’t skip it: find the right one.</div>
       </div>
       <div class="card pm-card tr-sum">
         <h3 style="margin:0 0 4px">60 seconds</h3>
         <div class="small muted" style="margin-bottom:14px">${br ? `Your best on this level: ${br.score} notes` : 'How many can you read? ★ 20 · ★★ 28 at 90% · ★★★ 35 at 95%'}</div>
+        ${(() => { const w = Object.keys(readWeak(curLevel('read'))); return w.length ? `<div class="tiny muted" style="margin:-6px 0 12px">🎯 Extra practice on: ${w.slice(0, 5).map(readNoteLabel).map(esc).join(', ')}${w.length > 5 ? '…' : ''}</div>` : ''; })()}
         <button class="btn primary big" data-act="trStart" data-v="read">Start</button>
       </div></div>`;
   }
@@ -2238,9 +2255,9 @@ function trainerHTML(){
         <div class="tr-big">${d.score}<small> right</small></div>
         <div class="small muted">✗ ${d.miss} wrong</div>
         ${d.hint ? `<div class="small" style="margin-top:6px">${d.hint}</div>` : ''}
-        ${hasPiano() ? `<div class="tiny muted" style="margin-top:6px">Play it on your piano</div>` : ''}
+        ${usePiano('read') ? `<div class="tiny muted" style="margin-top:6px">Play it on your piano</div>` : ''}
       </div>
-      ${hasPiano() ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], fb(d))}</div>`}
+      ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], fb(d))}</div>`}
     </div>`;
   }
   else if (sc === 'read-result') {
@@ -2250,6 +2267,10 @@ function trainerHTML(){
         <div class="kpi"><div class="l">Accuracy</div><div class="v">${d.acc}%</div><div class="d muted">${d.miss} wrong${d.octave ? ` · ${d.octave} in another octave` : ''}</div></div>
         <div class="kpi"><div class="l">Avg time</div><div class="v">${d.rt ? (d.rt / 1000).toFixed(1) + 's' : '—'}</div><div class="d muted">per note</div></div>
       </div>
+      ${(d.weakMissed || []).length || (d.weakSlow || []).length ? `<div class="card pm-card tr-full"><div class="lbl">Notes to work on</div>
+        ${d.weakMissed.length ? `<div class="small" style="margin-bottom:4px">✗ Missed: ${d.weakMissed.map(k => `<b>${esc(readNoteLabel(k))}</b>`).join(', ')}</div>` : ''}
+        ${d.weakSlow.length ? `<div class="small" style="margin-bottom:4px">🐢 Slow: ${d.weakSlow.map(k => `<b>${esc(readNoteLabel(k))}</b>`).join(', ')}</div>` : ''}
+        <div class="tiny muted">They’ll come up more often in your next rounds on this level.</div></div>` : ''}
       ${levelUpHTML(d)}
       <div class="tr-full"><button class="btn ${topLevel('read') > d.topBefore ? '' : 'primary'} big" data-act="trStart" data-v="read">Play again</button></div>
     </div>`;
@@ -2605,9 +2626,9 @@ function gameSetupHTML(t){
   const [ic, name, txt] = GAME_INFO[t], b = bestDrill(t, x => x.level === curLevel(t));
   const opts = levelPicker(t);
   const how = {
-    chord: hasPiano() ? 'Hold all the notes of the chord together on your piano. Any octave and inversion count.' : 'Tap the notes on the keyboard, then Check. Any octave and inversion count.',
+    chord: usePiano('chord') ? 'Hold all the notes of the chord together on your piano. Any octave and inversion count.' : 'Tap the notes on the keyboard, then Check. Any octave and inversion count.',
     chordear: 'It plays the chord together, then note by note. 🔊 Turn your sound on.',
-    interval: `Play the note that is that interval away from the one shown${hasPiano() ? ', on your piano' : ''}.`,
+    interval: `Play the note that is that interval away from the one shown${usePiano('interval') ? ', on your piano' : ''}.`,
     keysig: 'Sharps and flats at the start of the staff tell you the key. Pick the one that matches.',
   }[t];
   return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
@@ -2623,7 +2644,7 @@ function gamePlayHTML(d){
     const reveal = d.state === 'reveal' ? Object.fromEntries(chordTones(d.root, d.q).map(t => { let n = 60 + spPc(t); if (n < 60 + spPc(d.root)) n += 12; return [n, 'ok']; })) : {};
     const marks = {...Object.fromEntries([...d.sel].map(n => [n, 'target'])), ...reveal};
     main = `${top}<div class="tr-big" style="margin-top:6px">${esc(chordSym(d.root, d.q))}</div><div class="small muted">${esc(chordWords(d.root, d.q))}</div>${msg}`;
-    side = hasPiano() ? `<div class="small muted">Hold the chord on your piano</div>` : `<div class="row" style="gap:8px"><button class="btn primary" data-act="trChordCheck" ${d.state !== 'answer' ? 'disabled' : ''}>Check</button><button class="btn ghost" data-act="trChordClear">Clear</button></div>`;
+    side = usePiano('chord') ? `<div class="small muted">Hold the chord on your piano</div>` : `<div class="row" style="gap:8px"><button class="btn primary" data-act="trChordCheck" ${d.state !== 'answer' ? 'disabled' : ''}>Check</button><button class="btn ghost" data-act="trChordClear">Clear</button></div>`;
     keys = pianoKeys(60, 83, marks);
   } else if (d.type === 'chordear') {
     main = `${top}<div class="tr-msg">${d.state === 'reveal' ? esc(d.msg) : 'What kind of chord is it?'}</div>${d.state === 'answer' && d.tries ? msg : ''}`;
@@ -2632,7 +2653,7 @@ function gamePlayHTML(d){
   } else if (d.type === 'interval') {
     let lo = d.root - (GAME_LEVELS.interval[d.level].down ? 13 : 2), hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++;
     main = `${top}<div class="tr-msg">Play a <b>${INTERVALS[d.iv]}</b> ${d.down ? 'below' : 'above'} <b>${noteName(d.root)}</b></div>${msg}`;
-    side = `<div class="small muted">${hasPiano() ? 'Play it on your piano' : 'Tap it on the keyboard'}</div>`;
+    side = `<div class="small muted">${usePiano('interval') ? 'Play it on your piano' : 'Tap it on the keyboard'}</div>`;
     keys = pianoKeys(lo, hi, {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)});
   } else if (d.type === 'keysig') {
     main = `${top}${keySigSVG(d.n)}${msg}`;
@@ -3240,6 +3261,13 @@ const ROUTE = {};
 const routeOf = type => ROUTED[type] ? (ROUTE[type] || (pianoState() === 'on' ? 'piano' : 'screen')) : null;
 // a result belongs to the route it was played on; results from before routes existed count for both
 const onRoute = (type, x) => !ROUTED[type] || !x.inp || x.inp === routeOf(type);
+// answer on the piano in this game? (games without routes: whenever a piano is connected)
+const usePiano = type => hasPiano() && (!ROUTED[type] || routeOf(type) === 'piano');
+function screenOnly(d){ // true (and a hint, now and then) when a piano note arrives during an on-screen round
+  if (!d || d.done || routeOf(d.type) !== 'screen' || !Number.isInteger(d.level)) return false;
+  if (Date.now() - (TR.soT || 0) > 4000) { TR.soT = Date.now(); toast('📱 On-screen route: tap the keys on screen, or switch to With piano'); }
+  return true;
+}
 const routeLabel = r => r === 'piano' ? '🎹 With piano' : '📱 On screen';
 function routePicker(type){
   if (!ROUTED[type]) return '';
@@ -3285,7 +3313,11 @@ const levelBadge = t => `${ROUTED[t] ? (routeOf(t) === 'piano' ? '🎹 ' : '📱
 // a fresh deck of questions for one round at one level
 function dealerFor(type, lv){
   const L = GAME_LEVELS[type][lv], items = [];
-  if (type === 'read') { for (const [clef, [lo, hi]] of Object.entries(L.clefs)) naturals(lo, hi).forEach(n => items.push({clef, n})); return makeDeck(items, x => x.clef + x.n); }
+  if (type === 'read') {
+    const weak = readWeak(lv);
+    for (const [clef, [lo, hi]] of Object.entries(L.clefs)) naturals(lo, hi).forEach(n => { const it = {clef, n}, w = weak[clef + ':' + n] || 0; items.push(it); for (let i = 0; i < Math.min(2, w); i++) items.push(it); });
+    return makeDeck(items, x => x.clef + x.n);
+  }
   if (type === 'ear' && L.note) return makeDeck([{mode: 'note', ref: L.note === 'ref'}]);       // which note: dealt by its own deck
   if (type === 'ear' && L.chord) { CHORD_ROOTS.forEach(root => EAR_CHORDS.forEach(q => items.push({mode: 'chord', root, q}))); return makeDeck(items); }
   if (type === 'ear' || type === 'interval') { L.iv.forEach(iv => { items.push({mode: 'interval', iv, down: false}); if (L.down) items.push({mode: 'interval', iv, down: true}); }); return makeDeck(items); }
@@ -3345,7 +3377,7 @@ function earScreenHTML(d){
   if (d.mode === 'note') return `<div class="tr-grid">
       <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${top}<div class="tr-msg">${d.ref ? 'After the C, which note is it?' : 'Which note is it?'}</div>${msg}${replay}</div>
       <div class="card pm-card tr-center"><div class="tr-names">${[...Array(12).keys()].map(i => `<button class="btn ${d.state === 'reveal' && i === d.target % 12 ? 'primary' : ''}" data-act="trPick" data-v="${i}" ${d.state !== 'answer' ? 'disabled' : ''}>${pcName(i, true)}</button>`).join('')}</div>
-        <div class="tiny muted" style="margin-top:8px">Or play it on ${hasPiano() ? 'your piano' : 'a keyboard'}: any octave counts.</div></div></div>`;
+        <div class="tiny muted" style="margin-top:8px">Or ${usePiano('ear') ? 'play it on your piano' : 'tap it on the keyboard'}: any octave counts.</div></div></div>`;
   if (d.mode === 'chord') return `<div class="tr-grid">
       <div class="card pm-card tr-center">${top}<div class="tr-msg">${d.state === 'reveal' ? esc(d.msg) : 'Name the chord'}</div>${d.state === 'answer' && d.tries ? msg : ''}${replay}</div>
       <div class="card pm-card tr-center"><div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div></div></div>`;
