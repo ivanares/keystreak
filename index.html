@@ -102,6 +102,17 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dot.shield{background:color-mix(in srgb,var(--accent2) 28%,var(--surface2));color:var(--accent2)}
 .dot.future{opacity:.35}
 /* ring + timer */
+.cal-wide .grid2{align-items:start}
+@media (min-height:600px){.cal-wide .cal-card{position:sticky;top:12px}} /* on short phone screens the calendar would hide behind the tab bar */
+.cal .c.sel{outline:2px solid var(--accent);outline-offset:1px}
+.side-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}.side-head h3{margin:0}
+.side-head .seg button{padding:6px 11px}
+.swk{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:14px 2px 6px;border-bottom:1px solid var(--line)}
+.swk b{font-size:13px}.swk span{font-size:12px;color:var(--muted)}
+.sline{display:grid;grid-template-columns:52px 44px minmax(0,1fr) auto 36px;gap:10px;align-items:center;padding:5px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);font-size:13px}
+.sline .d{color:var(--muted)}.sline .m{font-weight:700;font-variant-numeric:tabular-nums}
+.sline .w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sline .w i{font-style:normal;color:var(--muted)}
+.sline .st{color:var(--accent);font-size:11px;letter-spacing:1px}
 .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .quick .btn{min-width:0;min-height:46px;justify-content:center;text-align:center;line-height:1.2}
 .lx-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -3549,6 +3560,7 @@ function earScreenHTML(d){
 /* ============ UI state ============ */
 let tab = 'today';
 let calMonth = new Date(today().getFullYear(), today().getMonth(), 1);
+let calSel = null, calRange = 'day'; // sideways Calendar: the day shown on the right, and how much around it
 let heatYear = today().getFullYear();
 let sumType = 'month';
 let sumDate = new Date(today().getFullYear(), today().getMonth(), 1);
@@ -3602,7 +3614,7 @@ const VIEWS = {};
 
 // held sideways (tablet or phone): a different Today layout; re-drawn when the device turns
 const LAND = matchMedia('(orientation:landscape) and (min-width:600px)');
-LAND.addEventListener?.('change', () => { if (tab === 'today') render(); });
+LAND.addEventListener?.('change', () => { if (tab === 'today' || tab === 'cal') render(); });
 VIEWS.today = () => {
   const c = compute(), t = today(), tk = key(t), g = S.settings.goal;
   const mins = c.day[tk]||0, pct = Math.min(1, mins/g), R = 56, C = 2*Math.PI*R;
@@ -3694,20 +3706,72 @@ VIEWS.today = () => {
   </div>`;
 };
 
+// one line per session, for the week and month lists on the sideways Calendar
+function sessLine(s){
+  const d = parse(s.date), p = (s.pieces||[]).map(esc).join(' · '), fo = (s.focus||[]).map(esc).join(', ');
+  const what = p ? p + (fo ? ` <i>· ${fo}</i>` : '') : (fo || (s.routine ? esc(s.routine) : '<i>Practice</i>'));
+  return `<div class="sline"><span class="d">${WD[(d.getDay()+6)%7]} ${d.getDate()}</span><span class="m">${fmtMin(s.minutes)}</span><span class="w">${what}</span><span class="st">${s.rating ? '★'.repeat(s.rating) : ''}</span><button class="btn icon ghost" data-act="edit" data-id="${s.id}" aria-label="Edit">${icon('edit')}</button></div>`;
+}
+const weekOf = k => { const d = parse(k); return addDays(d, -((d.getDay()+6)%7)); };
+const sessSort = (a,b) => b.date.localeCompare(a.date) || (b.start||0) - (a.start||0);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function weekHead(mon, list){
+  return `<div class="swk"><b>Week of ${mon.toLocaleDateString(undefined,{day:'numeric', month:'short'})}</b><span>${fmtMin(list.reduce((a,s)=>a+s.minutes,0))} · ${plural(list.length,'session')}</span></div>`;
+}
+function calSideHTML(sel, monthList, m){
+  const seg = `<div class="seg" role="group" aria-label="Show">${[['day','Day'],['week','Week'],['month','Month']].map(([v,l]) => `<button class="${calRange===v?'on':''}" data-act="calRange" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const mon = weekOf(sel), wk = S.sessions.filter(s => { const x = parse(s.date); return x >= mon && x < addDays(mon, 7); }).sort(sessSort);
+  const add = `<button class="btn" style="width:100%;margin-top:10px" data-act="logNew" data-k="${sel}">${icon('plus')} Add a session ${sel === key(today()) ? 'today' : 'on ' + niceDate(sel)}</button>`;
+  if (calRange === 'month') {
+    const groups = new Map();
+    for (const s of monthList) { const k = key(weekOf(s.date)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+    return `<div class="side-head"><h3>All of ${MONTHS[m]}</h3>${seg}</div>
+      ${monthList.length ? [...groups].map(([k, l]) => weekHead(parse(k), l) + l.map(sessLine).join('')).join('') : `<div class="empty-state small">Nothing logged in ${MONTHS[m]}.</div>`}`;
+  }
+  if (calRange === 'week') return `<div class="side-head"><h3>Week of ${mon.toLocaleDateString(undefined,{day:'numeric', month:'long'})}</h3>${seg}</div>
+      ${wk.length ? weekHead(mon, wk) + wk.map(sessLine).join('') : `<div class="empty-state small">Nothing logged this week.</div>`}${add}`;
+  const day = wk.filter(s => s.date === sel), others = wk.filter(s => s.date !== sel);
+  return `<div class="side-head"><h3>${niceDate(sel)}</h3>${seg}</div>
+    ${day.length ? day.map(s => sessionRow(s)).join('') : `<div class="empty-state small">Nothing logged this day.</div>`}${add}
+    ${others.length ? weekHead(mon, wk) + others.map(sessLine).join('') : ''}`;
+}
 VIEWS.cal = () => {
   const c = compute(), y = calMonth.getFullYear(), m = calMonth.getMonth(), tk = key(today());
   const first = new Date(y,m,1), offset = (first.getDay()+6)%7, days = new Date(y,m+1,0).getDate();
   let cells = WD.map(w => `<div class="h">${w[0]}</div>`).join('');
   for (let i=0;i<offset;i++) cells += `<div class="c empty"></div>`;
+  const wide = LAND.matches, inMonth = k => k && k.startsWith(`${y}-${pad(m+1)}`);
+  let sel = calSel;
+  if (wide && (!inMonth(sel) || sel > tk)) { // a day of the shown month: today, else the last day played, else the 1st
+    const played = S.sessions.filter(s => inMonth(s.date) && s.date <= tk).map(s => s.date).sort();
+    sel = calSel = inMonth(tk) ? tk : (played.pop() || key(first));
+  }
   let mt = 0, dp = 0, dg = 0;
   for (let d=1; d<=days; d++) {
     const k = key(new Date(y,m,d)), mins = c.day[k]||0, L = heatLevel(mins);
     mt += mins; if (isDone(c.day,k)) dp++; if (mins >= S.settings.goal) dg++;
     let cls = 'c' + (L ? ` l${L}` : c.st.shielded.has(k) ? ' sh' : '') + (k===tk?' today':'') + (k>tk?' fut':'');
-    cells += `<button class="${cls}" ${k>tk?'disabled':`data-act="day" data-k="${k}"`}><span>${d}</span><span class="mm">${mins?Math.round(mins)+'m':c.st.shielded.has(k)?'rest':''}</span></button>`;
+    cells += `<button class="${cls}${wide && k===sel?' sel':''}" ${k>tk?'disabled':`data-act="${wide?'calSel':'day'}" data-k="${k}"`}><span>${d}</span><span class="mm">${mins?Math.round(mins)+'m':c.st.shielded.has(k)?'rest':''}</span></button>`;
   }
   const isCur = y === today().getFullYear() && m === today().getMonth();
   const recent = S.sessions.filter(s => s.date.startsWith(`${y}-${pad(m+1)}`)).sort((a,b)=>b.date.localeCompare(a.date)||(b.start||0)-(a.start||0));
+  const kpis = `<div class="kpis">
+      <div class="kpi"><div class="l">Practiced</div><div class="v">${fmtMin(mt)}</div></div>
+      <div class="kpi"><div class="l">Days played</div><div class="v">${dp}</div></div>
+      <div class="kpi"><div class="l">Goal days</div><div class="v">${dg}</div></div>
+      <div class="kpi"><div class="l">Sessions</div><div class="v">${recent.length}</div></div>
+    </div>`;
+  if (wide) return `<div class="stack cal-wide">
+    <div class="row between">
+      <h1>${MONTHS[m]} <span class="muted">${y}</span></h1>
+      <div class="row"><button class="btn icon" data-act="calPrev" aria-label="Previous month">${icon('left')}</button><button class="btn icon" data-act="calNext" aria-label="Next month" ${isCur?'disabled':''}>${icon('right')}</button></div>
+    </div>
+    ${kpis}
+    <div class="grid2">
+      <div class="card cal-card"><div class="cal">${cells}</div><div class="row between" style="margin-top:12px">${legend()}<span class="tiny muted">Tap a day to see it</span></div></div>
+      <div class="card">${calSideHTML(sel, recent, m)}</div>
+    </div>
+  </div>`;
   return `<div class="stack">
     <div class="row between">
       <h1>${MONTHS[m]} <span class="muted">${y}</span></h1>
@@ -4686,6 +4750,8 @@ const ACT = {
     S.sessions = S.sessions.filter(x=>x.id!==draft.id); save(); closeSheet(); render(); toast('Session deleted');
   },
   day: el => daySheet(el.dataset.k),
+  calSel: el => { calSel = el.dataset.k; if (calRange === 'month') calRange = 'day'; render(); },
+  calRange: el => { calRange = el.dataset.v; render(); },
   calPrev: () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()-1, 1); render(); },
   calNext: () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+1, 1); render(); },
   heatPrev: () => { heatYear--; render(); },
