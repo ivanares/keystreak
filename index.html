@@ -1089,7 +1089,9 @@ function compute(){
 /* ============ charts ============ */
 function niceStep(max, n=3){ const raw = max/n, mag = 10**Math.floor(Math.log10(raw||1)); return [1,2,5,10].find(m => m*mag >= raw) * mag; }
 function barChart(vals, labels, o={}){
-  const W=640, H=o.h||200, pl=36, pr=8, pt=12, pb=26;
+  // full-width charts held sideways: a wider drawing, so the chart stays ~220 px tall and its text stays normal size
+  const H=o.h||200, cw = o.wide && LAND.matches ? (document.querySelector('main')?.clientWidth || 0) - 60 : 0;
+  const W=Math.max(640, Math.round(cw * H / 220)), pl=36, pr=8, pt=12, pb=26;
   const max = Math.max(o.goal||0, ...vals, 1) * 1.08;
   const step = niceStep(max), n = vals.length, bw = (W-pl-pr)/n;
   const y = v => pt + (H-pt-pb) * (1 - v/max);
@@ -3614,7 +3616,7 @@ const VIEWS = {};
 
 // held sideways (tablet or phone): a different Today layout; re-drawn when the device turns
 const LAND = matchMedia('(orientation:landscape) and (min-width:600px)');
-LAND.addEventListener?.('change', () => { if (tab === 'today' || tab === 'cal') render(); });
+LAND.addEventListener?.('change', () => { if (['today', 'cal', 'stats', 'wrap'].includes(tab)) render(); });
 VIEWS.today = () => {
   const c = compute(), t = today(), tk = key(t), g = S.settings.goal;
   const mins = c.day[tk]||0, pct = Math.min(1, mins/g), R = 56, C = 2*Math.PI*R;
@@ -3821,7 +3823,7 @@ VIEWS.stats = () => {
       <div style="margin-top:10px">${legend()}</div>
     </div>
     <div class="grid2">
-      <div class="card span2"><h3>Last 30 days</h3>${barChart(v30, days30.map(d=>d.toDateString()), {goal:S.settings.goal, every:5, short:days30.map(d=>d.getDate()+(d.getDate()===1?' '+MON3[d.getMonth()]:'')), title:'Minutes per day, last 30 days'})}</div>
+      <div class="card span2"><h3>Last 30 days</h3>${barChart(v30, days30.map(d=>d.toDateString()), {goal:S.settings.goal, every:5, short:days30.map(d=>d.getDate()+(d.getDate()===1?' '+MON3[d.getMonth()]:'')), title:'Minutes per day, last 30 days', wide:true})}</div>
       <div class="card"><h3>Where your time goes</h3>${hbars(ag.focus.slice(0,8))}</div>
       <div class="card"><h3>Average by weekday</h3>${barChart(ag.wd.map(v=>Math.round(v/weeksSpan)), WD, {h:180, hi:ag.wd.indexOf(Math.max(...ag.wd)), title:'Average minutes per weekday'})}</div>
       ${insightsCard()}
@@ -3875,10 +3877,10 @@ VIEWS.wrap = () => {
   if (sumType === 'month') {
     const n = p.r.endFull.getDate(), y = sumDate.getFullYear(), m = sumDate.getMonth();
     const vals = Array.from({length:n}, (_,i)=>p.day[key(new Date(y,m,i+1))]||0);
-    chart = barChart(vals, vals.map((_,i)=>`${i+1} ${MON3[m]}`), {goal:S.settings.goal, every:5, short:vals.map((_,i)=>i+1), title:'Minutes per day'});
+    chart = barChart(vals, vals.map((_,i)=>`${i+1} ${MON3[m]}`), {goal:S.settings.goal, every:5, short:vals.map((_,i)=>i+1), title:'Minutes per day', wide:true});
   } else {
     const vals = Array(12).fill(0); p.list.forEach(s => vals[+s.date.slice(5,7)-1] += s.minutes);
-    chart = barChart(vals.map(v=>+(v/60).toFixed(1)), MONTHS, {short:MON3, hi:vals.indexOf(Math.max(...vals)), fmt:v=>`${+v.toFixed(1)}h`, title:'Hours per month'});
+    chart = barChart(vals.map(v=>+(v/60).toFixed(1)), MONTHS, {short:MON3, hi:vals.indexOf(Math.max(...vals)), fmt:v=>`${+v.toFixed(1)}h`, title:'Hours per month', wide:true});
   }
   const topPiece = p.ag.pieces[0], topFocus = p.ag.focus[0];
   const fk = key(p.r.from), tk2 = key(p.r.to);
