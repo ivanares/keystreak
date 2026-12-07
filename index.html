@@ -102,6 +102,23 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dot.shield{background:color-mix(in srgb,var(--accent2) 28%,var(--surface2));color:var(--accent2)}
 .dot.future{opacity:.35}
 /* ring + timer */
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.quick .btn{min-width:0;min-height:46px;justify-content:center;text-align:center;line-height:1.2}
+.lx-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.lx-strip{display:grid;grid-template-columns:auto minmax(0,1.25fr) minmax(170px,1fr);gap:22px;align-items:center;padding:12px 18px}
+.lx-streak{display:flex;gap:10px;align-items:center}.lx-streak .flame{width:42px;height:42px}
+.lx-num{font-family:Fraunces,Georgia,serif;font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.lx-strip .week{margin-top:0}.lx-strip .week .dot{width:28px;height:28px;margin-top:3px}.lx-strip .week .dot svg.i{width:13px;height:13px}
+.lx-level .bar{margin:6px 0 4px}
+@media (orientation:landscape) and (max-height:560px){
+  .app:has(.today-wide) .top{position:absolute;right:calc(16px + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 10px);margin:0;z-index:2}
+  .app:has(.today-wide) .top .brand{display:none}
+  .today-wide{gap:12px}
+  .today-wide .ring{width:88px;height:88px}.today-wide .ring .c b{font-size:22px}
+  .today-wide .practice{gap:12px}.today-wide .practice .btn.big{padding:12px}
+  .lx-strip{gap:14px;padding:10px 14px}.lx-num{font-size:32px}.lx-streak .flame{width:34px;height:34px}
+  .lx-strip .week .dot{width:22px;height:22px}.lx-strip .week .wd{font-size:10px}
+}
 .practice{display:flex;gap:18px;align-items:center}
 @media(max-width:480px){.practice{flex-direction:column;align-items:stretch}.practice .ring{margin:0 auto}}
 .ring{width:132px;height:132px;flex:none;position:relative}
@@ -323,6 +340,41 @@ body.pm-open .tabbar{display:none}
 .pm-help{margin-top:10px}
 .pm-help summary{cursor:pointer;font-weight:600}
 .pm-actions{display:grid;gap:8px}
+/* held sideways: cards keep their natural height and the session buttons go two per row, so it all fits on one screen */
+@media (orientation:landscape) and (min-width:600px){
+  .pm-main,.pm-side{align-content:start}
+  .pm-side{margin-top:0}
+  .pm-main,.pm-side{align-self:center}
+  .pm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pm-actions > .row{grid-column:1/-1;order:0}
+  .pm-actions [data-act=timerPause],.pm-actions [data-act=timerResume]{order:1}
+  .pm-actions [data-act=timerStop]{order:2}
+  .pm-actions [data-act=cfOpen]{order:3}
+  .pm-actions [data-act=timerCancel]{order:4}
+  .pm-actions .btn{min-width:0;justify-content:center}
+  .pm-actions .btn.big{padding:12px 14px}
+}
+/* phones held sideways: everything a bit tighter so the session fits the short screen */
+@media (orientation:landscape) and (max-height:560px){
+  .pm{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .pm-inner{row-gap:8px}
+  .pm-main,.pm-side{gap:8px}
+  .pm .pm-card{padding:10px 12px}
+  .pm .pm-big{font-size:48px;margin:0}
+  .pm .pm-goal{display:none}
+  .pm .pm-block .rt-title{font-size:18px}
+  .pm .pm-block .rt-bar{margin-top:6px}
+  .pm-main > .row .btn{padding:8px 12px}
+  .pm .pm-clock,.pm .pm-block{padding:2px 0}
+  .pm .met{gap:6px}
+  .pm .met-main{gap:12px}
+  .pm .met-main .btn.icon{width:36px;height:36px;font-size:18px}
+  .pm .met-bpm b{font-size:34px}
+  .pm .met .btn{padding:7px 12px}
+  .pm .met .seg button{padding:6px 9px!important}
+  .pm .met .row[style*="margin-bottom:8px"]{margin-bottom:0!important}
+  .pm-actions .btn,.pm-actions .btn.big{padding:9px 12px;font-size:14px}
+}
 .piano-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:5px 10px 5px 8px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .piano-pill i{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 25%,transparent)}
 .piano-pill.lost{border-color:color-mix(in srgb,var(--danger) 50%,var(--line));color:var(--danger)}
@@ -369,7 +421,9 @@ body.pm-open .tabbar{display:none}
 .tr-center{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .tr-sum{display:flex;flex-direction:column;justify-content:center}
 .tr-notes{font-weight:600;letter-spacing:.02em}
-.tr-msg{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:600;margin-top:8px;line-height:1.3}
+.tr-msg{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:600;margin-top:8px;line-height:1.3;min-height:2.6em}
+/* feedback under a question: room for two lines is always kept, so nothing below moves when it appears or changes */
+.tr-say{min-height:2.9em;margin-top:8px;font-size:14px;font-weight:600;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center;max-width:100%}
 .tr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start}
 .tr-rec{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .tr-rec:first-of-type{border-top:0}
@@ -1366,6 +1420,7 @@ function practiceHTML(){
     ${pianoAlert()}
     ${pausedHTML(T)}
     <div class="pm-main">${main}
+      ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
       ${mins < g ? `<div class="tiny muted pm-goal">Today so far: ${mins} of ${g} min (this session counts when you finish)</div>` : ''}
       <div class="card pm-card pm-piece"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${T.piece ? `${sheetFiles(pieceByName(T.piece)).length ? '🎼' : '♪'} <b>${esc(T.piece)}</b>` : '<span class="muted">No piece chosen</span>'}</span>${T.piece && sheetFiles(pieceByName(T.piece)).length && T.hideSheet ? '<button class="btn" data-act="pmShowSheet">Show music</button>' : ''}<button class="btn" data-act="pmPiece">${T.piece ? 'Change piece' : 'Choose piece'}</button></div>
       ${piano}
@@ -1373,8 +1428,7 @@ function practiceHTML(){
     <div class="pm-side">
       <div class="card pm-card">${metronomeHTML()}</div>
       <div class="pm-actions">
-        ${r ? `<div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="rtMore">+1 min</button><button class="btn" style="flex:1" data-act="rtNext">${r.blocks[r.idx+1] ? 'Next block ›' : 'Done ›'}</button></div>` : ''}
-        <button class="btn" data-act="cfOpen">🎹 What chord is this?</button>
+                <button class="btn" data-act="cfOpen">🎹 What chord is this?</button>
         <button class="btn big" data-act="${T.paused ? 'timerResume' : 'timerPause'}">${T.paused ? '▶ Resume' : '⏸ Pause'}</button>
         <button class="btn primary big" data-act="timerStop">${icon('stop')} Finish session</button>
         <button class="btn ghost" data-act="timerCancel">Discard</button>
@@ -2357,7 +2411,7 @@ function trainerHTML(){
         <b class="tr-clock" id="trClock">${Math.ceil(Math.max(0, d.end - Date.now()) / 1000)}s</b>
         <div class="tr-big">${d.score}<small> right</small></div>
         <div class="small muted">✗ ${d.miss} wrong</div>
-        ${d.hint ? `<div class="small" style="margin-top:6px">${d.hint}</div>` : ''}
+        <div class="tr-say" aria-live="polite">${d.hint || ''}</div>
         ${usePiano('read') ? `<div class="tiny muted" style="margin-top:6px">Play it on your piano</div>` : ''}
       </div>
       ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], fb(d))}</div>`}
@@ -2741,7 +2795,7 @@ function gameSetupHTML(t){
 }
 function gamePlayHTML(d){
   const [ic, name] = GAME_INFO[d.type], top = `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
-  const msg = d.msg ? `<div class="small" style="margin-top:8px;font-weight:600">${esc(d.msg)}</div>` : '';
+  const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
   let main = '', side = '', keys = '';
   if (d.type === 'chord') {
     const reveal = d.state === 'reveal' ? Object.fromEntries(chordTones(d.root, d.q).map(t => { let n = 60 + spPc(t); if (n < 60 + spPc(d.root)) n += 12; return [n, 'ok']; })) : {};
@@ -2750,7 +2804,7 @@ function gamePlayHTML(d){
     side = usePiano('chord') ? `<div class="small muted">Hold the chord on your piano</div>` : `<div class="row" style="gap:8px"><button class="btn primary" data-act="trChordCheck" ${d.state !== 'answer' ? 'disabled' : ''}>Check</button><button class="btn ghost" data-act="trChordClear">Clear</button></div>`;
     keys = pianoKeys(60, 83, marks);
   } else if (d.type === 'chordear') {
-    main = `${top}<div class="tr-msg">${d.state === 'reveal' ? esc(d.msg) : 'What kind of chord is it?'}</div>${d.state === 'answer' && d.tries ? msg : ''}`;
+    main = `${top}<div class="tr-msg">What kind of chord is it?</div>${msg}`;
     side = `<div class="chips compact" style="justify-content:center">${d.choices.map(q => `<button class="chip ${d.state === 'reveal' && q === d.q ? 'on' : ''}" data-act="trPick" data-v="${q}" ${d.state !== 'answer' ? 'disabled' : ''}>${CHORDS[q].name}</button>`).join('')}</div>
       <button class="btn" style="margin-top:10px" data-act="trChordReplay">🔊 Play again</button>`;
   } else if (d.type === 'interval') {
@@ -3475,19 +3529,19 @@ function earNote(d, n){ // from the piano or the on-screen keys
 }
 function earScreenHTML(d){
   const top = `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
-  const msg = d.msg ? `<div class="small" style="margin-top:8px;font-weight:600">${esc(d.msg)}</div>` : '';
+  const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
   const replay = `<button class="btn" style="margin-top:10px" data-act="trReplay">🔊 Play again</button>`;
   if (d.mode === 'note') return `<div class="tr-grid">
       <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${top}<div class="tr-msg">${d.ref ? 'After the C, which note is it?' : 'Which note is it?'}</div>${msg}${replay}</div>
       <div class="card pm-card tr-center"><div class="tr-names">${[...Array(12).keys()].map(i => `<button class="btn ${d.state === 'reveal' && i === d.target % 12 ? 'primary' : ''}" data-act="trPick" data-v="${i}" ${d.state !== 'answer' ? 'disabled' : ''}>${pcName(i, true)}</button>`).join('')}</div>
         <div class="tiny muted" style="margin-top:8px">Or ${usePiano('ear') ? 'play it on your piano' : 'tap it on the keyboard'}: any octave counts.</div></div></div>`;
   if (d.mode === 'chord') return `<div class="tr-grid">
-      <div class="card pm-card tr-center">${top}<div class="tr-msg">${d.state === 'reveal' ? esc(d.msg) : 'Name the chord'}</div>${d.state === 'answer' && d.tries ? msg : ''}${replay}</div>
+      <div class="card pm-card tr-center">${top}<div class="tr-msg">Name the chord</div>${msg}${replay}</div>
       <div class="card pm-card tr-center"><div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div></div></div>`;
   const marks = {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)};
   let lo = d.root - (GAME_LEVELS.ear[d.level].down ? 13 : 2), hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++;
   return `<div class="tr-grid">
-      <div class="card pm-card tr-center">${top}<div class="tr-msg">${d.msg ? esc(d.msg) : `Starts on <b>${noteName(d.root)}</b>. Play the second note${GAME_LEVELS.ear[d.level].down ? ' (it may go down)' : ''}.`}</div></div>
+      <div class="card pm-card tr-center">${top}<div class="tr-msg">Starts on <b>${noteName(d.root)}</b>. Play the second note${GAME_LEVELS.ear[d.level].down ? ' (it may go down)' : ''}.</div>${msg}</div>
       <div class="card pm-card tr-center">${replay.replace('margin-top:10px', 'margin-top:0')}<div class="tiny muted" style="margin-top:8px">Tries left: ${3 - d.tries}</div></div>
       <div class="tr-full">${pianoKeys(lo, hi, marks)}</div></div>`;
 }
@@ -3546,6 +3600,9 @@ function sessionRow(s, showDate){
 
 const VIEWS = {};
 
+// held sideways (tablet or phone): a different Today layout; re-drawn when the device turns
+const LAND = matchMedia('(orientation:landscape) and (min-width:600px)');
+LAND.addEventListener?.('change', () => { if (tab === 'today') render(); });
 VIEWS.today = () => {
   const c = compute(), t = today(), tk = key(t), g = S.settings.goal;
   const mins = c.day[tk]||0, pct = Math.min(1, mins/g), R = 56, C = 2*Math.PI*R;
@@ -3568,13 +3625,33 @@ VIEWS.today = () => {
        <div class="timer" data-elapsed>00:00</div>
        <button class="btn primary" style="margin-top:12px" data-act="pmOpen">Open practice view</button>`
     : `<button class="btn primary big" data-act="timerStart">${icon('play')} Start practicing</button>
-       <div class="row wrap" style="gap:8px;margin-top:8px">
-         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="trOpen">🎯 Train</button>
-         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="cfOpen">🎹 What chord?</button>
-         <button class="btn" style="flex:1 1 100px;min-width:0" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
-         <button class="btn ghost" style="flex:1 1 100px;min-width:0" data-act="logNew">${icon('plus')} Log manually</button>
+       <div class="quick">
+         <button class="btn" data-act="trOpen">🎯 Train</button>
+         <button class="btn" data-act="cfOpen">🎹 What chord?</button>
+         <button class="btn" data-act="routinesOpen">${icon('play')} Routines${S.routines.length ? ` <span class="muted">${S.routines.length}</span>` : ''}</button>
+         <button class="btn ghost" data-act="logNew">${icon('plus')} Log manually</button>
        </div>`;
 
+  const ring = `<div class="ring">
+            <svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="12"/>
+              <circle cx="66" cy="66" r="${R}" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}" style="transition:stroke-dashoffset .6s"/></svg>
+            <div class="c"><div><b>${mins}</b><span class="small muted">of ${g} min</span></div></div>
+          </div>`;
+  const sessionsHTML = todays.length ? todays.map(s=>sessionRow(s)).join('') : `<div class="empty-state small">No practice yet today. The keys are waiting.</div>`;
+  if (LAND.matches) return `<div class="stack today-wide">
+    <div class="lx-head"><h1>${greeting()}</h1><span class="muted small">${t.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'long'})}</span></div>
+    <div class="card hero lx-strip">
+      <div class="lx-streak">${FLAME(c.st.cur ? 'alive' : 'cold')}<div><div class="lx-num">${c.st.cur}</div><div class="tiny muted">day streak · best ${c.st.best}${c.st.cur && !c.st.doneToday ? ' · play today' : ''}</div></div></div>
+      <div class="week">${week}</div>
+      <div class="lx-level"><div class="row between small"><b>Level ${L.lvl} · ${L.title}</b><span class="muted">${fmtHours(c.total)} h</span></div>
+        <div class="bar"><i style="width:${(L.pct*100).toFixed(1)}%"></i></div><div class="tiny muted">${fmtMin(L.toNext)} to level ${L.lvl+1}</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="practice">${ring}<div style="flex:1;min-width:0">${timer}</div></div><div class="nudge small" style="margin-top:14px">${nudge(c)}</div></div>
+      <div class="card">${S.timer ? `<div class="small muted">The metronome is in the practice view while a session runs.</div>` : metronomeHTML()}</div>
+      <div class="card" style="grid-column:1/-1"><h3>Today’s sessions</h3>${sessionsHTML}</div>
+    </div>
+  </div>`;
   return `<div class="stack">
     <div><div class="muted small">${t.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'long'})}</div><h1>${greeting()}</h1></div>
     <div class="grid2">
