@@ -1443,8 +1443,10 @@ function audioUnlock(){ // must run inside a tap so phones allow sound later
   if (MET.ctx.state === 'suspended') MET.ctx.resume();
 }
 function chime(final){
+  try { navigator.vibrate?.(final ? [80,60,80,60,160] : [120]); } catch(e){}
+  if (pianoSound()) { (final ? [72, 76, 79, 84] : [76, 83]).forEach((n, i) => pianoNote(n, 70, i * 140, 550)); return; } // on the piano itself: the tablet's audio stays off
   try {
-    const c = MET.ctx; if (!c) return;
+    const c = MET.ctx; if (!c) return; if (c.state === 'suspended') c.resume();
     const t = c.currentTime + 0.02, notes = final ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 987.77];
     notes.forEach((f,i) => {
       const o = c.createOscillator(), g = c.createGain(), st = t + i*0.14;
@@ -1453,7 +1455,6 @@ function chime(final){
       o.connect(g); g.connect(c.destination); o.start(st); o.stop(st + 0.65);
     });
   } catch(e){}
-  try { navigator.vibrate?.(final ? [80,60,80,60,160] : [120]); } catch(e){}
 }
 function applyBlock(){ // tempo blocks start the metronome; others stop it if we started it
   const r = S.timer.routine, b = r.blocks[r.idx]; if (!b) return;
@@ -1495,7 +1496,7 @@ const midiSupported = () => 'requestMIDIAccess' in navigator;
 const MIDI = {access:null, names:[], lastSave:0, err:'', lastOn:{}, heard:null, out:null, sentAt:{}};
 async function midiConnect(fromTap){
   try {
-    if (MIDI.access) for (const inp of MIDI.access.inputs.values()) inp.onmidimessage = null; // don't listen twice
+    if (MIDI.access) { for (const inp of MIDI.access.inputs.values()) inp.onmidimessage = null; MIDI.access.onstatechange = null; } // don't listen twice
     MIDI.access = await navigator.requestMIDIAccess();
     MIDI.access.onstatechange = midiBind;
     midiBind(); MIDI.err = '';
@@ -1538,6 +1539,7 @@ function pianoStateChanged(){
   const st = pianoState(), was = MIDI.lastState; MIDI.lastState = st;
   document.querySelectorAll('.piano-pill').forEach(el => { el.outerHTML = pianoPill(); });
   if (was === undefined || was === st) return; // first check, or nothing changed
+  if (st === 'lost') MIDI.lostAt = Date.now();
   if (st === 'lost' && was === 'on') {
     const afterSend = performance.now() - (MIDI.lastSendAt || -1e9) < 3000;
     if (afterSend) { try { localStorage.setItem('ks-send-drops', String(sendDrops() + 1)); } catch(e){} }
@@ -1548,11 +1550,17 @@ function pianoStateChanged(){
 }
 // while it's missing: check again every 10 s (and when you come back to the app)
 let pianoRetry = null;
+// every 3 s for the first 30 s after a drop, then every 10 s; every other try asks for a brand-new connection, because
+// after a USB hiccup (seen on Android) the old one can stay blind to the piano coming back
 function pianoWatch(){
-  if (pianoState() !== 'lost' || document.hidden || pianoRetry) return;
-  pianoRetry = (MIDI.access ? Promise.resolve(midiBind()) : midiConnect(false)).finally(() => { pianoRetry = null; });
+  if (pianoState() !== 'lost') { MIDI.tries = 0; return; }
+  if (document.hidden || pianoRetry) return;
+  const now = Date.now();
+  if (now - (MIDI.lostAt || 0) > 30000 && now - (MIDI.lastTry || 0) < 9500) return;
+  MIDI.lastTry = now; MIDI.tries = (MIDI.tries || 0) + 1;
+  pianoRetry = (MIDI.access && MIDI.tries % 2 ? Promise.resolve(midiBind()) : midiConnect(false)).finally(() => { pianoRetry = null; });
 }
-setInterval(pianoWatch, 10000);
+setInterval(pianoWatch, 3000);
 const pianoAlert = () => pianoState() === 'lost' ? `<div class="pm-alert" role="alert">⚠️ <span><b>Piano disconnected.</b> Notes aren’t being recorded.</span><button class="btn" data-act="pianoReconnect">Reconnect</button></div>` : '';
 function pianoInfoSheet(){
   const st = pianoState(), last = MIDI.heard ? Math.round((Date.now() - MIDI.heard.t) / 1000) : null;
@@ -1773,13 +1781,14 @@ function recDiscard(){ MIDI.rec = null; IDB.del('current'); }
 
 // ---- timing coach: compare each onset with the nearest metronome click ----
 function clickPerfTime(tc){
+  if (MET.onPiano) return tc * 1000;
   const c = MET.ctx;
   try { const ot = c.getOutputTimestamp && c.getOutputTimestamp(); if (ot && ot.performanceTime) return ot.performanceTime + (tc - ot.contextTime) * 1000; } catch(e){}
   return performance.now() - (c.currentTime - tc) * 1000 + (c.outputLatency || c.baseLatency || 0) * 1000;
 }
 function timingSample(perfT){
   const r = MIDI.rec;
-  if (!r || !MET.playing || !MET.ctx || !MET.clicks?.length) return;
+  if (!r || !MET.playing || (!MET.onPiano && !MET.ctx) || !MET.clicks?.length) return;
   if (perfT - (MIDI.lastOnset || -1e9) < 40) { MIDI.lastOnset = perfT; return; } // part of a chord
   MIDI.lastOnset = perfT;
   const beat = 60000 / S.settings.metBpm;
@@ -4203,7 +4212,16 @@ const MET = {ctx:null, playing:false, next:0, beat:0, iv:null, queue:[], taps:[]
 const TEMPO_NAMES = [[40,'Grave'],[60,'Largo'],[66,'Larghetto'],[76,'Adagio'],[108,'Andante'],[120,'Moderato'],[156,'Allegro'],[176,'Vivace'],[200,'Presto'],[999,'Prestissimo']];
 const tempoName = b => TEMPO_NAMES.find(([lim]) => b < lim)[1];
 
+// With a piano connected the clicks can be short, soft high notes on the piano itself. Then the tablet's audio isn't used
+// at all: on some Android tablets starting it while a USB piano is plugged in takes seconds and can upset the connection.
+const metOnPianoWanted = () => (S.settings.metOut || 'piano') === 'piano' && !!MIDI.out && MIDI.out.state !== 'disconnected';
+const metNow = () => MET.onPiano ? performance.now() / 1000 : MET.ctx.currentTime;
 function metClick(time, accent){
+  if (MET.onPiano) {
+    const at = time * 1000, n = accent ? 100 : 96; // E7 / C7
+    MIDI.sentAt[n] = at; midiSend([0x90, n, accent ? 72 : 50], at); midiSend([0x80, n, 0], at + 45);
+    return;
+  }
   const c = MET.ctx, o = c.createOscillator(), g = c.createGain();
   o.type = 'triangle';
   o.frequency.setValueAtTime(accent ? 1760 : 1100, time);
@@ -4214,9 +4232,10 @@ function metClick(time, accent){
   o.start(time); o.stop(time + 0.06);
 }
 function metSchedule(){
-  const c = MET.ctx, beats = S.settings.metBeats;
-  if (MET.next < c.currentTime - 0.05) { MET.next = c.currentTime + 0.05; MET.queue = []; } // after the tab was asleep: don't burst
-  while (MET.next < c.currentTime + 0.12) {
+  if (!MET.onPiano && MET.ctx.state !== 'running') return; // the tablet's audio is still starting
+  const now = metNow(), beats = S.settings.metBeats;
+  if (MET.next < now - 0.05) { MET.next = now + 0.05; MET.queue = []; } // after the tab was asleep (or the audio was starting): don't burst
+  while (MET.next < now + 0.12) {
     const b = MET.beat % beats;
     metClick(MET.next, beats > 1 && b === 0);
     MET.queue.push({t: MET.next, b});
@@ -4228,20 +4247,31 @@ function metSchedule(){
 function metStart(){
   if (MET.playing) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){} // play even with the iPhone silent switch on
-  if (!MET.ctx) MET.ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (MET.ctx.state === 'suspended') MET.ctx.resume();
-  MET.playing = true; MET.beat = 0; MET.queue = []; MET.next = MET.ctx.currentTime + 0.08;
+  clearTimeout(MET.sleepT);
+  MET.onPiano = metOnPianoWanted();
+  if (!MET.onPiano) {
+    if (!MET.ctx) MET.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (MET.ctx.state !== 'running') { // clicks start once the audio is really running, not in a burst
+      MET.starting = true;
+      MET.ctx.resume().catch(() => {}).finally(() => { MET.starting = false; metUI(); });
+    }
+  }
+  MET.playing = true; MET.beat = 0; MET.queue = []; MET.next = metNow() + 0.08;
   metSchedule(); MET.iv = setInterval(metSchedule, 25);
   keepAwake(true); noteTempo(); metUI(); requestAnimationFrame(metDraw);
 }
 function metStop(){
   if (!MET.playing) return;
-  MET.playing = false; clearInterval(MET.iv); MET.queue = [];
-  metUI(); keepAwake(false);
+  MET.playing = false; MET.starting = false; clearInterval(MET.iv); MET.queue = [];
+  metUI(); keepAwake(false); audioSleepSoon();
+}
+function audioSleepSoon(){
+  clearTimeout(MET.sleepT);
+  MET.sleepT = setTimeout(() => { if (MET.ctx && !MET.playing && !PLAY.id && pianoState() === 'on' && MET.ctx.state === 'running') MET.ctx.suspend().catch(() => {}); }, 15000);
 }
 function metDraw(){
   if (!MET.playing) return;
-  const now = MET.ctx.currentTime; let cur = null;
+  const now = metNow(); let cur = null;
   while (MET.queue.length && MET.queue[0].t <= now) cur = MET.queue.shift();
   if (cur) document.querySelectorAll('#metDots i').forEach((d,i) => d.classList.toggle('on', i === cur.b));
   requestAnimationFrame(metDraw);
@@ -4268,7 +4298,8 @@ function setBpm(v, commit){
 }
 function metUI(){ // update in place, no full render (keeps the slider under your finger)
   const s = S.settings, btn = document.getElementById('metBtn');
-  if (btn) { btn.innerHTML = MET.playing ? `${icon('stop')} Stop` : `${icon('play')} Play`; btn.classList.toggle('primary', MET.playing); }
+  if (btn) { btn.innerHTML = MET.playing ? (MET.starting ? 'Starting…' : `${icon('stop')} Stop`) : `${icon('play')} Play`; btn.classList.toggle('primary', MET.playing); }
+  document.querySelectorAll('[data-act=metOut]').forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.metOut || 'piano')));
   const b = document.getElementById('metBpm'); if (b) b.textContent = s.metBpm;
   const n = document.getElementById('metName'); if (n) n.textContent = tempoName(s.metBpm);
   const r = document.getElementById('metRange'); if (r && +r.value !== s.metBpm) r.value = s.metBpm;
@@ -4287,6 +4318,8 @@ function metronomeHTML(){
       <button class="btn icon" data-act="bpm" data-d="1" aria-label="Faster">+</button>
     </div>
     <input type="range" id="metRange" min="30" max="250" value="${s.metBpm}" aria-label="Tempo">
+    ${MIDI.out ? `<div class="row" style="gap:6px;margin-bottom:8px"><span class="tiny muted">Click on</span>
+      <div class="seg" role="group" aria-label="Where the clicks play">${[['piano', '🎹 Piano'], ['tablet', '📱 This device']].map(([v, l]) => `<button class="${(s.metOut || 'piano') === v ? 'on' : ''}" data-act="metOut" data-v="${v}" style="padding:7px 11px">${l}</button>`).join('')}</div></div>` : ''}
     <div class="row between wrap" style="gap:8px">
       <div class="row" style="gap:6px"><span class="tiny muted">Beats</span>
         <div class="seg">${[1,2,3,4,6].map(n => `<button class="${beats===n?'on':''}" data-act="metBeats" data-v="${n}" style="padding:8px 11px">${n}</button>`).join('')}</div></div>
@@ -4300,6 +4333,7 @@ function metronomeHTML(){
 
 /* ============ actions ============ */
 const ACT = {
+  metOut: el => { S.settings.metOut = el.dataset.v; S.settingsUpdated = Date.now(); save(); if (MET.playing) { metStop(); metStart(); } else metUI(); },
   kbShift: el => { const k = KB[el.dataset.k]; if (!k) return; k.st += +el.dataset.v; if (CF.open) cfUpdate(); else trRender(); },
   cfOpen: () => cfOpen(),
   cfKey: () => {},
