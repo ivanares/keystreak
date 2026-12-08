@@ -426,6 +426,39 @@ body.pm-open .tabbar{display:none}
 .tr-challenge{display:flex;gap:14px;align-items:center;text-align:left;width:100%;background:linear-gradient(135deg,color-mix(in srgb,var(--accent2) 22%,var(--surface)),var(--surface));border:1px solid var(--line);border-radius:18px;padding:14px 16px;color:var(--text);font:inherit;cursor:pointer}
 .tr-challenge b{display:block;font-size:16px;margin-top:2px}
 .tr-challenge.done{background:color-mix(in srgb,var(--good) 14%,var(--surface))}
+.path-wrap{display:grid;gap:18px;align-items:start}
+@media (min-width:900px){.path-wrap{grid-template-columns:minmax(0,1fr) 330px}.path-side{position:sticky;top:0}}
+@media (max-width:899px){.path-side{order:-1}}
+.path-side{display:grid;gap:12px;align-content:start}
+.path-col{padding-bottom:20px}
+.pu{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:18px;padding:12px 16px;margin:22px 0 4px;background:var(--surface);border:1px solid var(--line)}
+.pu:first-child{margin-top:0}
+.pu.cur{background:linear-gradient(135deg,#6b4fe0,#c0569a 60%,#e8873a);color:#fff;border-color:transparent}
+.pu.lock{border-style:dashed;color:var(--muted)}
+.pu small{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.pu b{font-family:Fraunces,Georgia,serif;font-size:19px}
+.pn-row{display:flex;align-items:center;gap:14px;margin-left:calc(var(--x) * 46%);padding:12px 0 20px}
+@media (max-width:600px){.pn-row{margin-left:calc(var(--x) * 28%)}}
+.pn{position:relative;flex:none;width:66px;height:66px;border-radius:50%;border:0;display:grid;place-items:center;font-size:26px;cursor:pointer;background:var(--accent);color:var(--accent-ink);box-shadow:0 5px 0 color-mix(in srgb,var(--accent) 50%,#000);transition:transform .1s}
+.pn:active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 50%,#000)}
+.pn svg{width:28px;height:28px}
+.pn.gold{background:radial-gradient(circle at 35% 30%,#ffe7a8,#f2b04a 55%,#c98a22);color:#1b1408}
+.pn.cur{outline:6px solid color-mix(in srgb,var(--accent) 30%,transparent);outline-offset:4px;animation:pnPulse 1.8s ease-in-out infinite}
+.pn.lock{background:var(--surface2);color:var(--muted);box-shadow:0 5px 0 rgba(0,0,0,.22);cursor:default}
+.pn.lock:active{transform:none}
+.pn.chk{border-radius:20px}
+.pn .st{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:1px;color:var(--accent);white-space:nowrap}
+.pn-lab{min-width:0}.pn-lab b{display:block;font-size:14px}.pn-lab span{font-size:12px;color:var(--muted)}
+@keyframes pnPulse{50%{outline-offset:8px}}
+@media (prefers-reduced-motion:reduce){.pn.cur{animation:none}}
+.ls-top{display:flex;align-items:center;gap:12px}
+.ls-bar{flex:1;height:12px;border-radius:6px;background:var(--surface2);overflow:hidden}.ls-bar i{display:block;height:100%;border-radius:6px;background:var(--accent);transition:width .35s}
+.ls-combo{font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}.ls-combo.on{color:var(--accent)}
+.ls-kind{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ls-done{text-align:center}
+.ls-res{max-width:620px;width:100%;margin:0 auto;display:grid;gap:14px}
+.ls-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.ls-btns{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}
 .tr-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .tr .tr-inner{max-width:1000px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .tr-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:stretch}
@@ -2175,8 +2208,8 @@ function staffSVG(n, clef){
 // ---- open / close ----
 function trOpen(){
   if (S.timer) return toast('Finish your practice session first');
-  Object.assign(TR, {open:true, screen:'home', d:null, first:0, last:0, used:new Set()});
-  render();
+  Object.assign(TR, {open:true, screen:'home', d:null, L:null, first:0, last:0, used:new Set()});
+  render(); pathScroll();
 }
 function trClose(){
   const mins = TR.first ? Math.round((TR.last - TR.first) / 60000) : 0;
@@ -2284,6 +2317,7 @@ function readKeys(d){
   return [lo, hi];
 }
 function readNote(d, n, perfT){
+  if (d.lesson) return lessonReadNote(d, n);
   const id = d.cur + ':' + d.target;
   if (n !== d.target && ((n - d.target) % 12 + 12) % 12 !== 0) { if (!d.slip) { d.slip = true; (d.missed = d.missed || {})[id] = (d.missed[id] || 0) + 1; } }
   else (d.times = d.times || []).push([id, perfT - d.shown]);
@@ -2324,7 +2358,7 @@ function trainStreak(){
 }
 // a 60-second clock for note reading
 function trTick(){
-  const d = TR.open && TR.d; if (!d || d.type !== 'read' || d.done) return;
+  const d = TR.open && TR.d; if (!d || d.type !== 'read' || d.done || d.lesson) return;
   const left = Math.max(0, d.end - Date.now()), el = document.getElementById('trClock');
   if (el) el.textContent = Math.ceil(left / 1000) + 's';
   if (!left) readFinish(d);
@@ -2340,16 +2374,31 @@ const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
 const hasPianoWanted = () => pianoWanted();
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
 const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
-const drillLabel = x => GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
+const drillLabel = x => x.type === 'lesson' ? `🎯 ${PATH_STEPS.find(s => s.id === x.step)?.name || 'Lesson'}` : GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
 const drillScore = x => x.type === 'scale' ? `${x.score}%` : x.type === 'read' ? `${x.score} notes` : `${x.score}/${x.total}`;
 const bestLine = (cur, prev, fmt) => prev ? (cur > prev.score ? `🎉 New best (was ${fmt(prev)})` : `Your best: ${fmt(prev)}`) : 'Your first try';
 function trainerHTML(){
   const d = TR.d, sc = TR.screen;
   let body = '';
   if (sc === 'home') {
+    const st = trainStreak();
+    body = trHeader('🎯 Train') + `<div class="path-wrap">
+      <div class="path-col">${pathHTML()}</div>
+      <div class="path-side">
+        ${nextCard()}
+        <div class="small muted">${st.n ? `🔥 ${st.n}-day training streak${st.today ? ' · done today ✓' : ' · train today to keep it'}` : 'Short lessons that mix the games: reading, playing and hearing the same idea.'}</div>
+        ${challengeCard()}
+        <div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="trGames">🎲 All games</button><button class="btn" style="flex:1" data-act="cfOpen">🔎 What chord?</button></div>
+        ${hasPiano() ? '' : `<div class="tiny muted">No piano connected: everything works with the on-screen keyboard.</div>`}
+        <div class="tiny muted">Time spent here counts as practice when you close the trainer.</div>
+      </div></div>`;
+  }
+  else if (sc === 'lesson') body = lessonHTML(d);
+  else if (sc === 'lesson-result') body = lessonResultHTML(d);
+  else if (sc === 'games') {
     const st = trainStreak(), bs = bestDrill('scale'), br = bestDrill('read'), be = bestDrill('ear');
     const recent = S.drills.slice(-6).reverse();
-    body = trHeader('🎯 Train') + `
+    body = trHeader('🎯 All games', true) + `
       <div class="small muted">${st.n ? `🔥 ${st.n}-day training streak${st.today ? ' · done today ✓' : ' · train today to keep it'}` : 'Short drills that sharpen one skill at a time.'}</div>
       ${hasPiano() ? '' : `<div class="nudge small">No piano connected: the games work with the on-screen keyboard. The scale checker needs a MIDI piano (Settings → Digital piano).</div>`}
       ${challengeCard()}
@@ -2486,7 +2535,12 @@ function trainerHTML(){
 const TR_ACT = {
   trOpen: () => trOpen(),
   trClose: () => trClose(),
-  trBack: () => trGo(TR.screen.endsWith('-setup') ? 'home' : TR.screen.split('-')[0] + '-setup'),
+  trBack: () => { const sc = TR.screen; if (sc === 'games' || sc.startsWith('lesson')) { trGo('home'); pathScroll(); } else trGo(sc.endsWith('-setup') ? 'games' : sc.split('-')[0] + '-setup'); },
+  trGames: () => trGo('games'),
+  lsStart: el => lessonStart(el.dataset.v),
+  lsHome: () => { trGo('home'); pathScroll(); },
+  lsQuit: () => { TR.L = null; trGo('home'); pathScroll(); },
+  lsLocked: () => toast('Finish the steps before it first (★★ opens the next one)'),
   trSetup: el => trGo(el.dataset.v + '-setup'),
   trOct: el => { TR.oct = +el.dataset.v; trRender(); },
   trPc: el => { TR.pc = +el.dataset.v; trRender(); },
@@ -2722,6 +2776,7 @@ function roundAnswer(d, ok, reveal, said){ // said: what you played or tapped, s
   if (d.state !== 'answer') return;
   if (ok) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = '✓ ' + reveal; }
   else { d.tries++; d.msg = d.tries >= 3 ? (said ? said + ' · ' : '') + reveal : (said ? said + ': not quite, try again' : 'Not quite: try again'); if (d.tries >= 3) d.state = 'reveal'; }
+  if (d.state === 'reveal' && d.lesson) return lessonReveal(d, ok && !d.tries);
   if (d.state === 'reveal') setTimeout(() => { if (TR.d === d && !d.done) { roundNext(d); trRender(); } }, 1500);
 }
 function gameFinish(d){
@@ -2823,7 +2878,7 @@ function gameSetupHTML(t){
       <button class="btn primary big" data-act="trStart" data-v="${t}">Start</button></div></div>`;
 }
 function gamePlayHTML(d){
-  const [ic, name] = GAME_INFO[d.type], top = `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
+  const [ic, name] = GAME_INFO[d.type], top = d.lesson ? '' : `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
   const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
   let main = '', side = '', keys = '';
   if (d.type === 'chord') {
@@ -2845,7 +2900,7 @@ function gamePlayHTML(d){
     main = `${top}${keySigSVG(d.n)}${msg}`;
     side = `<div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>`;
   }
-  return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
+  return (d.lesson ? '' : trHeader(`${ic} ${name}`, true)) + `<div class="tr-grid">
     <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${main}</div>
     <div class="card pm-card tr-center">${side}</div>
     ${keys ? `<div class="tr-full">${keys}</div>` : ''}</div>`;
@@ -3542,6 +3597,7 @@ function earAnswer(d, ok, reveal, said){
   if (d.state !== 'answer') return;
   if (ok) { if (!d.tries) d.score++; d.state = 'reveal'; d.msg = '✓ ' + reveal; }
   else { d.tries++; d.msg = d.tries >= 3 ? (said ? said + ' · ' : '') + reveal : (said ? said + ': not quite, try again' : 'Not quite: try again'); if (d.tries >= 3) d.state = 'reveal'; }
+  if (d.state === 'reveal' && d.lesson) return lessonReveal(d, ok && !d.tries);
   if (d.state === 'reveal') setTimeout(() => { if (TR.d !== d || d.done) return; if (d.round >= d.total) earFinish(d); else { earNext(d); trRender(); } }, 1500);
 }
 function earNote(d, n){ // from the piano or the on-screen keys
@@ -3557,7 +3613,7 @@ function earNote(d, n){ // from the piano or the on-screen keys
   }
 }
 function earScreenHTML(d){
-  const top = `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
+  const top = d.lesson ? '' : `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
   const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
   const replay = `<button class="btn" style="margin-top:10px" data-act="trReplay">🔊 Play again</button>`;
   if (d.mode === 'note') return `<div class="tr-grid">
@@ -3574,6 +3630,185 @@ function earScreenHTML(d){
       <div class="card pm-card tr-center">${replay.replace('margin-top:10px', 'margin-top:0')}<div class="tiny muted" style="margin-top:8px">Tries left: ${3 - d.tries}</div></div>
       <div class="tr-full">${pianoKeys(lo, hi, marks)}</div></div>`;
 }
+
+/* ---- the learning path: units of short mixed lessons, built from the games ---- */
+// A step mixes questions from the games: [game, level (0-based), how many]. Each unit ends with a checkpoint that mixes the
+// whole unit. ★★ (9 of 10 right first time) opens the next step. A step also counts as done if you already have ★★ on its
+// main game level in free play, so nobody starts from zero.
+const PATH = [
+  {name: 'First steps', steps: [
+    {id: 'u1a', name: 'Notes on the treble staff', mix: [['read', 0, 10]]},
+    {id: 'u1b', name: 'Steps and skips', mix: [['interval', 0, 6], ['ear', 0, 4]]},
+    {id: 'u1c', name: 'Hear 3rds, 5ths and octaves', mix: [['ear', 0, 7], ['interval', 0, 3]]},
+    {id: 'u1d', name: 'Major chords', mix: [['chord', 0, 10]]},
+  ]},
+  {name: 'Chords begin', steps: [
+    {id: 'u2a', name: 'Major or minor?', mix: [['chordear', 0, 7], ['chord', 0, 3]]},
+    {id: 'u2b', name: 'Major and minor chords', mix: [['chord', 1, 7], ['chordear', 0, 3]]},
+    {id: 'u2c', name: 'Key signatures: up to 2', mix: [['keysig', 0, 10]]},
+    {id: 'u2d', name: 'Above and below the staff', mix: [['read', 1, 10]]},
+  ]},
+  {name: 'Down low', steps: [
+    {id: 'u3a', name: 'Notes on the bass staff', mix: [['read', 2, 10]]},
+    {id: 'u3b', name: 'Hear 2nds and 4ths', mix: [['ear', 1, 7], ['interval', 0, 3]]},
+    {id: 'u3c', name: 'Minor intervals', mix: [['interval', 1, 7], ['ear', 1, 3]]},
+    {id: 'u3d', name: 'Chords on every root', mix: [['chord', 2, 8], ['chordear', 0, 2]]},
+  ]},
+  {name: 'Wider ears', steps: [
+    {id: 'u4a', name: 'Hear diminished chords', mix: [['chordear', 1, 8], ['chord', 2, 2]]},
+    {id: 'u4b', name: 'Bass clef ledger lines', mix: [['read', 3, 10]]},
+    {id: 'u4c', name: 'Key signatures: up to 4', mix: [['keysig', 1, 10]]},
+    {id: 'u4d', name: 'Hear 6ths and minor 2nds', mix: [['ear', 2, 8], ['interval', 1, 2]]},
+  ]},
+  {name: 'Colours of chords', steps: [
+    {id: 'u5a', name: 'Diminished and augmented', mix: [['chord', 3, 8], ['chordear', 2, 2]]},
+    {id: 'u5b', name: 'Hear augmented chords', mix: [['chordear', 2, 8], ['chord', 3, 2]]},
+    {id: 'u5c', name: 'Every interval above', mix: [['interval', 2, 8], ['ear', 2, 2]]},
+    {id: 'u5d', name: 'Both clefs', mix: [['read', 4, 10]]},
+  ]},
+  {name: 'Every key', steps: [
+    {id: 'u6a', name: 'All major keys', mix: [['keysig', 2, 10]]},
+    {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8], ['interval', 2, 2]]},
+    {id: 'u6c', name: 'Intervals above or below', mix: [['interval', 3, 8], ['ear', 3, 2]]},
+    {id: 'u6d', name: 'Hear them going down', mix: [['ear', 4, 10]]},
+  ]},
+  {name: 'Sevenths', steps: [
+    {id: 'u7a', name: 'Build 7th chords', mix: [['chord', 4, 8], ['chordear', 3, 2]]},
+    {id: 'u7b', name: 'Hear 7th chords', mix: [['chordear', 3, 8], ['chord', 4, 2]]},
+    {id: 'u7c', name: 'Major and minor keys', mix: [['keysig', 3, 10]]},
+    {id: 'u7d', name: 'Every chord by ear', mix: [['chordear', 4, 10]]},
+  ]},
+  {name: 'Golden ears', steps: [
+    {id: 'u8a', name: 'Name the note after a C', mix: [['ear', 5, 10]]},
+    {id: 'u8b', name: 'Name the chord by ear', mix: [['ear', 6, 10]]},
+    {id: 'u8c', name: 'Perfect pitch', mix: [['ear', 7, 10]]},
+  ]},
+];
+const PATH_STEPS = PATH.flatMap((u, ui) => [...u.steps.map(s => ({...s, unit: ui})), {id: `u${ui + 1}x`, name: 'Checkpoint', chk: true, unit: ui}]);
+const GAME_NAME = {read: 'Note reading', ear: 'Ear training', interval: 'Intervals', chord: 'Chord builder', chordear: 'Chord ear', keysig: 'Key signatures'};
+const GAME_EMO = {read: '🎵', ear: '👂', interval: '📏', chord: '🎹', chordear: '🎧', keysig: '🔑'};
+const lessonStars = (score, total) => score >= total ? 3 : score >= total - 1 ? 2 : score >= Math.ceil(total * 0.7) ? 1 : 0;
+const stepStars = id => S.drills.filter(x => x.type === 'lesson' && x.step === id).reduce((m, x) => Math.max(m, lessonStars(x.score, x.total)), 0);
+const stepFree = s => !s.chk && bestStars(s.mix[0][0], s.mix[0][1]) >= 2; // already beaten in free play
+const stepDone = s => stepStars(s.id) >= 2 || stepFree(s);
+const pathCurrent = () => PATH_STEPS.find(s => !stepDone(s)) || null;
+const stepGames = s => s.chk ? 'A mix of the whole unit' : [...new Set(s.mix.map(m => GAME_NAME[m[0]]))].join(' + ');
+function checkpointQs(s){
+  const steps = PATH[s.unit].steps, per = Math.floor(10 / steps.length), out = [];
+  const pick = st => { let r = rnd(st.mix.reduce((a, m) => a + m[2], 0)); for (const m of st.mix) if ((r -= m[2]) < 0) return [m[0], m[1]]; };
+  steps.forEach(st => { for (let i = 0; i < per; i++) out.push(pick(st)); });
+  while (out.length < 10) out.push(pick(steps[rnd(steps.length)]));
+  return shuffle(out);
+}
+
+// ---- a lesson: 10 questions from the step's mix, one after another, each asked the way its game asks it ----
+function lessonStart(id){
+  const s = PATH_STEPS.find(x => x.id === id); if (!s) return;
+  audioUnlock();
+  const qs = s.chk ? checkpointQs(s) : shuffle(s.mix.flatMap(([t, l, n]) => Array.from({length: n}, () => [t, l])));
+  TR.L = {id, step: s, qs, i: 0, first: 0, combo: 0, best: 0, times: [], decks: {}, roots: {}};
+  lessonNext();
+}
+function lessonNext(){
+  const L = TR.L; if (!L) return;
+  if (L.i >= L.qs.length) return lessonFinish();
+  const [type, level] = L.qs[L.i++];
+  const deal = L.decks[type + level] ||= dealerFor(type, level);
+  const d = {type, level, lesson: L, deal, round: L.i, total: L.qs.length, score: 0, tries: 0, state: 'answer', msg: '', shown: performance.now()};
+  if (type === 'read') { const it = d.deal(); d.cur = it.clef; d.target = it.n; }
+  else if (type === 'ear') {
+    d.rootDeal = L.roots.ear ||= rootDeck(55, 67); d.pcDeal = L.roots.pc ||= makeDeck([...Array(12).keys()], x => x);
+    d.round = L.i - 1; earNext(d);
+  } else {
+    d.rootDeal = type === 'interval' ? (L.roots.interval ||= rootDeck(60, 71, true)) : type === 'chordear' ? (L.roots.chordear ||= rootDeck(50, 61)) : null;
+    GAME_NEXT[type](d);
+  }
+  trGo('lesson', d);
+}
+// a question is answered (right, or shown after 3 tries): count it, then the next one
+function lessonReveal(d, firstTry){
+  const L = d.lesson; L.times.push(performance.now() - d.shown);
+  if (firstTry) { L.first++; L.combo++; L.best = Math.max(L.best, L.combo); } else L.combo = 0;
+  setTimeout(() => { if (TR.d === d && TR.L === L) lessonNext(); }, firstTry ? 1000 : 1800);
+}
+function lessonReadNote(d, n){
+  if (d.state !== 'answer') return;
+  const ok = ((n - d.target) % 12 + 12) % 12 === 0; // any octave counts
+  trFlash(d, n, ok);
+  roundAnswer(d, ok, `${noteName(d.target)}${ok && n !== d.target ? ' (you played it in another octave)' : ''}`, `You played ${noteName(n)}`);
+}
+function lessonFinish(){
+  const L = TR.L, total = L.qs.length, score = L.first, st = lessonStars(score, total);
+  const curBefore = pathCurrent();
+  trSave({type: 'lesson', step: L.id, score, total, combo: L.best});
+  const rt = L.times.length ? L.times.reduce((a, b) => a + b, 0) / L.times.length : 0;
+  const now = pathCurrent();
+  TR.L = null;
+  trGo('lesson-result', {L, score, total, st, rt, opened: curBefore && curBefore.id === L.id && now !== curBefore ? now : null});
+}
+const KIND = d => d.type === 'ear' ? (d.mode === 'chord' ? '👂 Ear · chords' : d.mode === 'note' ? '👂 Ear · notes' : '👂 Ear · intervals') : `${GAME_EMO[d.type]} ${GAME_NAME[d.type]}`;
+function lessonHTML(d){
+  const L = d.lesson, doneQ = L.i - (d.state === 'answer' ? 1 : 0);
+  const head = `<div class="ls-top"><button class="btn icon ghost" data-act="lsQuit" aria-label="Stop the lesson">${icon('x')}</button>
+    <div class="ls-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${L.qs.length}" aria-valuenow="${doneQ}"><i style="width:${doneQ / L.qs.length * 100}%"></i></div>
+    <span class="ls-combo ${L.combo >= 2 ? 'on' : ''}" title="Right first time in a row">⚡ ${L.combo}</span>${pianoPill()}</div>`;
+  const kind = `<div class="ls-kind"><span>${KIND(d)}</span><span>Question ${L.i} of ${L.qs.length}</span></div>`;
+  let body;
+  if (d.type === 'read') {
+    const kr = readKeys(d), msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
+    body = `<div class="tr-grid">
+      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
+      <div class="card pm-card tr-center"><div class="tr-msg">Play this note</div>${msg}<div class="tiny muted">${usePiano('read') ? 'On your piano, any octave' : 'Tap it on the keyboard, any octave'}</div></div>
+      ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], {...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)})}</div>`}</div>`;
+  } else body = d.type === 'ear' ? earScreenHTML(d) : gamePlayHTML(d);
+  return head + kind + body;
+}
+function lessonResultHTML(d){
+  const s = d.L.step, title = d.st >= 3 ? 'Perfect!' : d.st >= 2 ? 'Nicely done!' : d.st ? 'Getting there' : 'Keep at it';
+  return `<div class="pm-top"><span></span><span class="row" style="gap:6px">${pianoPill()}<button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></span></div>
+    <div class="ls-done">
+      <div class="tiny muted" style="letter-spacing:.08em;font-weight:700">${s.chk ? `UNIT ${s.unit + 1} CHECKPOINT` : 'LESSON COMPLETE'}</div>
+      <h1 style="margin:4px 0 2px">${title}</h1>
+      <div class="muted small">${esc(s.name)} · ${d.total} questions</div>
+      <div class="tr-stars" style="margin:16px 0 4px;font-size:46px" aria-label="${d.st} of 3 stars">${starText(d.st)}</div>
+    </div>
+    <div class="ls-res"><div class="kpis ls-kpis">
+      <div class="kpi"><div class="l">Right first time</div><div class="v">${d.score}<span class="small muted">/${d.total}</span></div></div>
+      <div class="kpi"><div class="l">Best run</div><div class="v">⚡ ${d.L.best}</div></div>
+      <div class="kpi"><div class="l">Avg answer</div><div class="v">${(d.rt / 1000).toFixed(1)}<span class="small muted">s</span></div></div>
+    </div>
+    ${d.opened ? `<div class="nudge small">🎉 ${s.chk ? `<b>Unit ${s.unit + 2} is open:</b> ${esc(PATH[d.opened.unit].name)}` : `<b>Next up:</b> ${esc(d.opened.name)}`}</div>`
+      : d.st < 2 ? `<div class="tiny muted" style="text-align:center">★★ needs 9 of 10 right first time. Try again: the questions change each time.</div>` : ''}
+    <div class="ls-btns"><button class="btn big" data-act="lsStart" data-v="${s.id}">Try again</button><button class="btn primary big" data-act="lsHome">Continue</button></div></div>`;
+}
+function pathHTML(){
+  const cur = pathCurrent(), ci = cur ? PATH_STEPS.indexOf(cur) : PATH_STEPS.length, X = [0.5, 0.75, 0.92, 0.75, 0.5, 0.25, 0.08, 0.25];
+  let out = '', j = 0;
+  PATH.forEach((u, ui) => {
+    const steps = PATH_STEPS.filter(s => s.unit === ui), done = steps.filter(stepDone).length;
+    const state = done === steps.length ? 'done' : cur && cur.unit === ui ? 'cur' : steps.some(s => PATH_STEPS.indexOf(s) <= ci) ? 'open' : 'lock';
+    out += `<div class="pu ${state}"><div><small>Unit ${ui + 1}</small><b>${esc(u.name)}</b></div><span class="small">${state === 'done' ? '👑' : state === 'lock' ? '🔒' : `${done} of ${steps.length}`}</span></div>`;
+    steps.forEach(s => {
+      const i = PATH_STEPS.indexOf(s), st = stepStars(s.id), isDone = stepDone(s), open = isDone || i <= ci, isCur = cur === s;
+      const cls = !open ? 'lock' : isCur ? 'cur' : st >= 3 ? 'gold' : 'done';
+      const face = !open ? '🔒' : isCur ? (s.chk ? '🏁' : GAME_EMO[s.mix[0][0]]) : s.chk ? '🏁' : st >= 3 ? '👑' : icon('check');
+      const sub = s.chk ? (open ? 'Mixed test of the unit' : 'Opens the next unit') : stepGames(s) + (isDone && !st ? ' · done in free play' : '');
+      out += `<div class="pn-row ${isCur ? 'cur' : ''}" style="--x:${X[j++ % X.length]}">
+        <button class="pn ${cls}${s.chk ? ' chk' : ''}" data-act="${open ? 'lsStart' : 'lsLocked'}" data-v="${s.id}" aria-label="${esc(s.name)}${open ? '' : ' (locked)'}">${face}${st ? `<span class="st">${starText(st)}</span>` : ''}</button>
+        <div class="pn-lab"><b>${esc(s.name)}</b><span>${sub}</span></div></div>`;
+    });
+  });
+  return out;
+}
+function nextCard(){
+  const s = pathCurrent();
+  if (!s) return `<div class="card pm-card"><div class="tiny muted">THE PATH</div><h3 style="margin:4px 0">All 8 units done 👑</h3><div class="small muted">Replay any step to keep it fresh, or try for three stars everywhere.</div></div>`;
+  return `<div class="card pm-card ls-next"><div class="tiny muted" style="letter-spacing:.06em">UP NEXT · UNIT ${s.unit + 1} · ${esc(PATH[s.unit].name).toUpperCase()}</div>
+    <h3 style="margin:4px 0 2px">${esc(s.name)}</h3><div class="small muted">${stepGames(s)} · 10 questions · about 3 min</div>
+    <button class="btn primary big" style="margin-top:12px;width:100%" data-act="lsStart" data-v="${s.id}">Start</button>
+    <div class="tiny muted" style="margin-top:8px">★★ (9 of 10 right first time) opens the next step.</div></div>`;
+}
+const pathScroll = () => setTimeout(() => document.querySelector('.pn-row.cur')?.scrollIntoView({block: 'center'}), 60);
 
 /* ============ UI state ============ */
 let tab = 'today';

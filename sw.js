@@ -1,5 +1,5 @@
 // Offline support: network-first for the page, cache-first for everything else.
-const CACHE = 'keystreak-v33';
+const CACHE = 'keystreak-v34';
 const SOUNDS = 'keystreak-sounds-1'; // the piano recordings: kept across app updates
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
