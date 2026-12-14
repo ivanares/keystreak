@@ -2949,6 +2949,7 @@ const GAME_ACT = {
     TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]);
     if (d.type === 'ear') {
       if (d.mode === 'note') { if (pianoOnly(d)) return; const ok = +el.dataset.v === d.target % 12; trFlash(d, -1, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You chose ${pcName(+el.dataset.v)}`); }
+      else if (d.pick) { const ok = el.dataset.v === d.answer; earAnswer(d, ok, `It was a ${INTERVALS[d.iv]}: ${noteName(d.root)} → ${noteName(d.target)}`, `You chose ${el.dataset.v === 'octave' ? 'an octave' : 'a ' + el.dataset.v}`); if (!ok && d.state === 'answer') earPlay(d); }
       else if (d.mode === 'chord') earAnswer(d, el.dataset.v === d.answer, `It was ${d.answer} (${chordWords(d.root, d.q)})`, `You chose ${el.dataset.v}`);
     }
     else if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`, `You chose ${CHORDS[el.dataset.v] ? CHORDS[el.dataset.v].name : el.dataset.v}`);
@@ -3594,9 +3595,11 @@ function levelRound(type, extra = {}){
 }
 
 /* ---- ear training: intervals, then naming notes and chords ---- */
+const IV_GROUP = iv => [, '2nd', '2nd', '3rd', '3rd', '4th', 'tritone', '5th', '6th', '6th', '7th', '7th', 'octave'][iv];
 function earNext(d){
   const it = d.deal(); d.round++; d.tries = 0; d.state = 'answer'; d.msg = ''; d.mode = it.mode;
-  if (it.mode === 'interval') { d.iv = it.iv; d.down = it.down; d.root = d.rootDeal() + (it.down ? 12 : 0); d.target = d.down ? d.root - d.iv : d.root + d.iv; }
+  if (it.mode === 'interval') { d.iv = it.iv; d.down = it.down; d.root = d.rootDeal() + (it.down ? 12 : 0); d.target = d.down ? d.root - d.iv : d.root + d.iv;
+    d.pick = !!it.pick; if (d.pick) { d.answer = IV_GROUP(d.iv); d.choices = [...new Set(GAME_LEVELS.ear[d.level].iv.map(IV_GROUP))]; } }
   else if (it.mode === 'note') { d.ref = it.ref; d.target = 48 + d.pcDeal() + 12 * rnd(2); }
   else if (it.mode === 'chord') {
     d.root = it.root; d.q = it.q; d.answer = chordSym(it.root, it.q);
@@ -3621,7 +3624,7 @@ function earAnswer(d, ok, reveal, said){
   if (d.state === 'reveal') setTimeout(() => { if (TR.d !== d || d.done) return; if (d.round >= d.total) earFinish(d); else { earNext(d); trRender(); } }, 1500);
 }
 function earNote(d, n){ // from the piano or the on-screen keys
-  if (d.state !== 'answer') return;
+  if (d.state !== 'answer' || d.pick) return;
   if (d.mode === 'interval') {
     if (n === d.root) return;
     const dir = d.down ? ' down' : '';
@@ -3632,6 +3635,9 @@ function earNote(d, n){ // from the piano or the on-screen keys
     trFlash(d, n, ok); earAnswer(d, ok, `It was ${pcName(d.target % 12)}`, `You played ${pcName(n % 12)}`);
   }
 }
+// listening hints: a song most people know that starts with each interval
+const IV_SONG = {'2nd': 'Happy Birthday', '3rd': 'Oh When the Saints', '4th': 'Here Comes the Bride', '5th': 'Twinkle Twinkle', '6th': 'My Bonnie', '7th': 'Take On Me (chorus)', 'octave': 'Somewhere Over the Rainbow', tritone: 'The Simpsons'};
+const IV_HINT = cs => 'Tip: ' + cs.filter(c => IV_SONG[c]).slice(0, 3).map(c => `${c === 'octave' ? 'octave' : c} = ${IV_SONG[c]}`).join(' · ');
 function earScreenHTML(d){
   const top = d.lesson ? '' : `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
   const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
@@ -3643,6 +3649,10 @@ function earScreenHTML(d){
   if (d.mode === 'chord') return `<div class="tr-grid">
       <div class="card pm-card tr-center">${top}<div class="tr-msg">Name the chord</div>${msg}${replay}</div>
       <div class="card pm-card tr-center"><div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div></div></div>`;
+  if (d.pick) return `<div class="tr-grid">
+      <div class="card pm-card tr-center">${top}<div class="tr-msg">Two notes, one after the other. How far apart?</div>${msg}${replay}</div>
+      <div class="card pm-card tr-center"><div class="tr-choices">${d.choices.map(c => `<button class="btn ${d.state === 'reveal' && c === d.answer ? 'primary' : ''}" data-act="trPick" data-v="${c}" ${d.state !== 'answer' ? 'disabled' : ''}>${c === 'octave' ? 'Octave' : 'A ' + c}</button>`).join('')}</div>
+        <div class="tiny muted" style="margin-top:8px">${IV_HINT(d.choices)}</div></div></div>`;
   const marks = {[d.root]: 'root', ...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)};
   let lo = d.root - (GAME_LEVELS.ear[d.level].down ? 13 : 2), hi = d.root + 13; while (isBlackKey(lo)) lo--; while (isBlackKey(hi)) hi++;
   return `<div class="tr-grid">
@@ -3653,13 +3663,13 @@ function earScreenHTML(d){
 
 /* ---- the learning path: units of short mixed lessons, built from the games ---- */
 // A step mixes questions from the games: [game, level (0-based), how many]. Each unit ends with a checkpoint that mixes the
-// whole unit. ★★ (9 of 10 right first time) opens the next step. A step also counts as done if you already have ★★ on its
+// whole unit. ★ (7 of 10 right first time) opens the next step. A step also counts as done if you already have ★★ on its
 // main game level in free play, so nobody starts from zero.
 const PATH = [
   {name: 'First steps', steps: [
     {id: 'u1a', name: 'Notes on the treble staff', mix: [['read', 0, 10]]},
-    {id: 'u1b', name: 'Steps and skips', mix: [['interval', 0, 6], ['ear', 0, 4]]},
-    {id: 'u1c', name: 'Hear 3rds, 5ths and octaves', mix: [['ear', 0, 7], ['interval', 0, 3]]},
+    {id: 'u1b', name: 'Steps and skips', mix: [['interval', 0, 10]]},
+    {id: 'u1c', name: 'Hear 3rds, 5ths and octaves', mix: [['ear', 0, 7, 'pick'], ['interval', 0, 3]]},
     {id: 'u1d', name: 'Major chords', mix: [['chord', 0, 10]]},
   ]},
   {name: 'Chords begin', steps: [
@@ -3670,25 +3680,25 @@ const PATH = [
   ]},
   {name: 'Down low', steps: [
     {id: 'u3a', name: 'Notes on the bass staff', mix: [['read', 2, 10]]},
-    {id: 'u3b', name: 'Hear 2nds and 4ths', mix: [['ear', 1, 7], ['interval', 0, 3]]},
-    {id: 'u3c', name: 'Minor intervals', mix: [['interval', 1, 7], ['ear', 1, 3]]},
+    {id: 'u3b', name: 'Hear 2nds and 4ths', mix: [['ear', 1, 7, 'pick'], ['interval', 0, 3]]},
+    {id: 'u3c', name: 'Minor intervals', mix: [['interval', 1, 7], ['ear', 1, 3, 'pick']]},
     {id: 'u3d', name: 'Chords on every root', mix: [['chord', 2, 8], ['chordear', 0, 2]]},
   ]},
   {name: 'Wider ears', steps: [
     {id: 'u4a', name: 'Hear diminished chords', mix: [['chordear', 1, 8], ['chord', 2, 2]]},
     {id: 'u4b', name: 'Bass clef ledger lines', mix: [['read', 3, 10]]},
     {id: 'u4c', name: 'Key signatures: up to 4', mix: [['keysig', 1, 10]]},
-    {id: 'u4d', name: 'Hear 6ths and minor 2nds', mix: [['ear', 2, 8], ['interval', 1, 2]]},
+    {id: 'u4d', name: 'Hear 6ths and minor 2nds', mix: [['ear', 2, 8, 'pick'], ['interval', 1, 2]]},
   ]},
   {name: 'Colours of chords', steps: [
     {id: 'u5a', name: 'Diminished and augmented', mix: [['chord', 3, 8], ['chordear', 2, 2]]},
     {id: 'u5b', name: 'Hear augmented chords', mix: [['chordear', 2, 8], ['chord', 3, 2]]},
-    {id: 'u5c', name: 'Every interval above', mix: [['interval', 2, 8], ['ear', 2, 2]]},
+    {id: 'u5c', name: 'Every interval above', mix: [['interval', 2, 8], ['ear', 2, 2, 'pick']]},
     {id: 'u5d', name: 'Both clefs', mix: [['read', 4, 10]]},
   ]},
   {name: 'Every key', steps: [
     {id: 'u6a', name: 'All major keys', mix: [['keysig', 2, 10]]},
-    {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8], ['interval', 2, 2]]},
+    {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8, 'pick'], ['interval', 2, 2]]},
     {id: 'u6c', name: 'Intervals above or below', mix: [['interval', 3, 8], ['ear', 3, 2]]},
     {id: 'u6d', name: 'Hear them going down', mix: [['ear', 4, 10]]},
   ]},
@@ -3710,12 +3720,13 @@ const GAME_EMO = {read: '🎵', ear: '👂', interval: '📏', chord: '🎹', ch
 const lessonStars = (score, total) => score >= total ? 3 : score >= total - 1 ? 2 : score >= Math.ceil(total * 0.7) ? 1 : 0;
 const stepStars = id => S.drills.filter(x => x.type === 'lesson' && x.step === id).reduce((m, x) => Math.max(m, lessonStars(x.score, x.total)), 0);
 const stepFree = s => !s.chk && bestStars(s.mix[0][0], s.mix[0][1]) >= 2; // already beaten in free play
-const stepDone = s => stepStars(s.id) >= 2 || stepFree(s);
+const PASS_STARS = 1; // ★ = 7 of 10 right first time opens the next step
+const stepDone = s => stepStars(s.id) >= PASS_STARS || stepFree(s);
 const pathCurrent = () => PATH_STEPS.find(s => !stepDone(s)) || null;
 const stepGames = s => s.chk ? 'A mix of the whole unit' : [...new Set(s.mix.map(m => GAME_NAME[m[0]]))].join(' + ');
 function checkpointQs(s){
   const steps = PATH[s.unit].steps, per = Math.floor(10 / steps.length), out = [];
-  const pick = st => { let r = rnd(st.mix.reduce((a, m) => a + m[2], 0)); for (const m of st.mix) if ((r -= m[2]) < 0) return [m[0], m[1]]; };
+  const pick = st => { let r = rnd(st.mix.reduce((a, m) => a + m[2], 0)); for (const m of st.mix) if ((r -= m[2]) < 0) return [m[0], m[1], undefined, undefined, m[3]]; };
   steps.forEach(st => { for (let i = 0; i < per; i++) out.push(pick(st)); });
   while (out.length < 10) out.push(pick(steps[rnd(steps.length)]));
   return shuffle(out);
@@ -3831,18 +3842,18 @@ function lessonStart(id, crown){
   }
   if (!s) return;
   audioUnlock();
-  qs ||= s.chk ? checkpointQs(s) : shuffle(s.mix.flatMap(([t, l, n]) => Array.from({length: n}, () => [t, l])));
+  qs ||= s.chk ? checkpointQs(s) : shuffle(s.mix.flatMap(([t, l, n, o]) => Array.from({length: n}, () => [t, l, undefined, undefined, o])));
   TR.L = {id, step: s, qs, i: 0, first: 0, combo: 0, best: 0, times: [], decks: {}, roots: {}, xp: 0, missed: [], fixed: [], crown: !!crown, budget: 0};
   lessonNext();
 }
 function lessonNext(){
   const L = TR.L; if (!L) return;
   if (L.i >= L.qs.length) return lessonFinish();
-  let [type, level, item, pc] = L.qs[L.i++];
+  let [type, level, item, pc, opt] = L.qs[L.i++];
   if (type === 'keysig' && item) item = {...item, k: KEYS.find(x => x[1] === item.k[1])}; // the same key object the game uses
   const raw = item ? () => item : (L.decks[type + level] ||= dealerFor(type, level));
   const d = {type, level, lesson: L, round: L.i, total: L.qs.length, score: 0, tries: 0, state: 'answer', msg: '', shown: performance.now()};
-  d.deal = () => (d.item = raw()); // remember what was asked, for the mistakes review
+  d.deal = () => (d.item = opt === 'pick' ? {...raw(), pick: true} : raw()); // remember what was asked, for the mistakes review
   if (type === 'read') { const it = d.deal(); d.cur = it.clef; d.target = it.n; }
   else if (type === 'ear') {
     const pcRaw = pc != null ? () => pc : (L.roots.pc ||= makeDeck([...Array(12).keys()], x => x));
@@ -3881,7 +3892,7 @@ function lessonFinish(){
   TR.L = null;
   trGo('lesson-result', {L, score, total, st, rt, bonus, opened: curBefore && curBefore.id === L.id && now !== curBefore ? now : null});
 }
-const KIND = d => d.type === 'ear' ? (d.mode === 'chord' ? '👂 Ear · chords' : d.mode === 'note' ? '👂 Ear · notes' : '👂 Ear · intervals') : `${GAME_EMO[d.type]} ${GAME_NAME[d.type]}`;
+const KIND = d => d.type === 'ear' ? (d.mode === 'chord' ? '👂 Ear · chords' : d.mode === 'note' ? '👂 Ear · notes' : d.pick ? '👂 Listen · how far apart?' : '👂 Ear · intervals') : `${GAME_EMO[d.type]} ${GAME_NAME[d.type]}`;
 function lessonHTML(d){
   const L = d.lesson, doneQ = L.i - (d.state === 'answer' ? 1 : 0);
   const head = `<div class="ls-top"><button class="btn icon ghost" data-act="lsQuit" aria-label="Stop the lesson">${icon('x')}</button>
@@ -3920,7 +3931,7 @@ function lessonResultHTML(d){
     ${crownLine}
     ${s.mist ? `<div class="tiny muted" style="text-align:center">${d.L.fixed.length} fixed (right first time): they leave the list. ${d.total - d.L.fixed.length ? 'The rest stay for next time.' : ''}</div>` : ''}
     ${d.opened ? `<div class="nudge small">🎉 ${s.chk ? `<b>Unit ${s.unit + 2} is open:</b> ${esc(PATH[d.opened.unit].name)}` : `<b>Next up:</b> ${esc(d.opened.name)}`}</div>`
-      : d.st < 2 && !s.mist ? `<div class="tiny muted" style="text-align:center">★★ needs 9 of 10 right first time. Try again: the questions change each time.</div>` : ''}
+      : d.st < PASS_STARS && !s.mist && !L.crown ? `<div class="tiny muted" style="text-align:center">7 of 10 right first time opens the next step. Try again: the questions change each time.</div>` : ''}
     ${!L.crown && crownAllowed(s) ? `<button class="btn big crown-btn" data-act="lsCrown" data-v="${s.id}">👑 Go for the crown</button>` : ''}
     <div class="ls-btns"><button class="btn big" data-act="${L.crown ? 'lsCrown' : 'lsStart'}" data-v="${s.id}">Try again</button><button class="btn primary big" data-act="lsHome">Continue</button></div></div>`;
 }
@@ -3953,7 +3964,7 @@ function nextCard(){
   return `<div class="card pm-card ls-next"><div class="tiny muted" style="letter-spacing:.06em">UP NEXT · UNIT ${s.unit + 1} · ${esc(PATH[s.unit].name).toUpperCase()}</div>
     <h3 style="margin:4px 0 2px">${esc(s.name)}</h3><div class="small muted">${stepGames(s)} · 10 questions · about 3 min</div>
     <button class="btn primary big" style="margin-top:12px;width:100%" data-act="lsStart" data-v="${s.id}">Start</button>
-    <div class="tiny muted" style="margin-top:8px">★★ (9 of 10 right first time) opens the next step.</div></div>`;
+    <div class="tiny muted" style="margin-top:8px">7 of 10 right first time opens the next step.</div></div>`;
 }
 const pathScroll = () => setTimeout(() => document.querySelector('.pn-row.cur')?.scrollIntoView({block: 'center'}), 60);
 
