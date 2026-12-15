@@ -18,18 +18,18 @@
 <style>
 :root{
   --bg:#f6f2ea;--surface:#fffdf9;--surface2:#efe8dc;--text:#1f1b24;--muted:#6e6676;--line:#e3dbcd;
-  --accent:#c97a1e;--accent-ink:#fff;--accent2:#6b4fe0;--train:#5b8def;--good:#2e9a68;--danger:#d24b4b;
+  --accent:#c97a1e;--accent-ink:#fff;--accent2:#6b4fe0;--train:#5b8def;--cls:#c2549a;--good:#2e9a68;--danger:#d24b4b;
   --shadow:0 1px 2px rgba(30,20,10,.05),0 8px 24px rgba(30,20,10,.06);
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#121017;--surface:#1b1822;--surface2:#262230;--text:#f4f0f8;--muted:#9b94a8;--line:#2f2a3a;
-    --accent:#f2b04a;--accent-ink:#1b1408;--accent2:#a28bff;--train:#6fa3ff;--good:#4cc38a;--danger:#ff6b6b;--shadow:none;
+    --accent:#f2b04a;--accent-ink:#1b1408;--accent2:#a28bff;--train:#6fa3ff;--cls:#f07ab8;--good:#4cc38a;--danger:#ff6b6b;--shadow:none;
   }
 }
 :root[data-theme="dark"]{
   --bg:#121017;--surface:#1b1822;--surface2:#262230;--text:#f4f0f8;--muted:#9b94a8;--line:#2f2a3a;
-  --accent:#f2b04a;--accent-ink:#1b1408;--accent2:#a28bff;--train:#6fa3ff;--good:#4cc38a;--danger:#ff6b6b;--shadow:none;
+  --accent:#f2b04a;--accent-ink:#1b1408;--accent2:#a28bff;--train:#6fa3ff;--cls:#f07ab8;--good:#4cc38a;--danger:#ff6b6b;--shadow:none;
 }
 :root{
   --h1:color-mix(in srgb,var(--accent) 28%,var(--surface2));
@@ -114,8 +114,9 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .sline .w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sline .w i{font-style:normal;color:var(--muted)}
 .sline .st{color:var(--accent);font-size:11px;letter-spacing:1px}
 .tsplit{margin:4px 0 10px}.split-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--surface2);margin-bottom:6px}
-.split-bar i{display:block;height:100%;background:var(--accent)}.split-bar i.t{background:var(--train)}
-.split-key{display:flex;gap:12px;font-size:12px;color:var(--muted)}.split-key i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent);margin-right:5px;vertical-align:-1px}.split-key i.t{background:var(--train)}
+.split-bar i{display:block;height:100%;background:var(--accent)}.split-bar i.t{background:var(--train)}.split-bar i.c{background:var(--cls)}
+.split-key{display:flex;gap:12px;font-size:12px;color:var(--muted)}.split-key i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent);margin-right:5px;vertical-align:-1px}.split-key i.t{background:var(--train)}.split-key i.c{background:var(--cls)}.split-key{flex-wrap:wrap}
+.tag.cls{background:color-mix(in srgb,var(--cls) 18%,transparent);color:var(--cls);border-color:color-mix(in srgb,var(--cls) 40%,transparent)}
 .wr-split{margin-top:12px;font-size:14px;opacity:.92;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.wr-split span{opacity:.6}
 .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .quick .btn{min-width:0;min-height:46px;justify-content:center;text-align:center;line-height:1.2}
@@ -642,6 +643,7 @@ const EI = {
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   medal: '<circle cx="12" cy="15" r="5"/><path d="M8.6 11.3L6 3h4l2 5 2-5h4l-2.6 8.3"/>',
   seal: '<path d="M12 3l2.4 1.6 2.9-.1.9 2.7 2.3 1.8-.9 2.7.9 2.7-2.3 1.8-.9 2.7-2.9-.1L12 21l-2.4-1.6-2.9.1-.9-2.7-2.3-1.8.9-2.7-.9-2.7 2.3-1.8.9-2.7 2.9.1z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  cap: '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.2c0 1.3 2.5 2.8 5.5 2.8s5.5-1.5 5.5-2.8v-4.2M21.5 9.5v5"/>',
   crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
   stopwatch: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2.5h4"/>',
   flag: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
@@ -671,7 +673,7 @@ const EI = {
 };
 const EMO = {'🎹':'piano', '🎼':'score', '🎯':'target', '👂':'ear', '🎵':'note', '🔊':'speaker', '🔒':'lock', '🎤':'mic', '🎧':'headphones',
   '📱':'phone', '🔥':'flame', '📏':'ruler', '🔑':'key', '🔍':'search', '🔎':'search', '🎲':'dice', '✅':'done', '🐢':'hourglass', '✨':'sparkle',
-  '🎉':'party', '🏆':'trophy', '📚':'books', '✏':'pencil', '🌱':'sprout', '⚡':'bolt', '🏅':'medal', '💯':'seal', '👑':'crown', '⏱':'stopwatch',
+  '🎉':'party', '🏆':'trophy', '📚':'books', '✏':'pencil', '🌱':'sprout', '⚡':'bolt', '🏅':'medal', '💯':'seal', '👑':'crown', '🎓':'cap', '⏱':'stopwatch',
   '🏃':'flag', '🏁':'flag', '🌅':'sunrise', '🦉':'moon', '🎨':'palette', '📝':'notepad', '👀':'eye', '🧭':'compass', '⚠':'warning', '📄':'file',
   '🖼':'image', '📷':'camera', '📑':'pages', '🟢':'dot good', '🔴':'dot danger', '🖍':'highlighter', '🔤':'text', '🧽':'eraser', '🗑':'trash',
   '⏬':'chevrons', '✋':'none', '⬇':'download', '▶':'play', '⏸':'pause', '⏮':'back', '◀':'left'};
@@ -1140,12 +1142,14 @@ function niceStep(max, n=3){ const raw = max/n, mag = 10**Math.floor(Math.log10(
 // Train time: sessions saved when leaving Train (older ones are recognised by their note)
 const isTrain = s => !!s.training || /^Training:/.test(s.note || '');
 const trainMins = list => list.reduce((a, s) => a + (isTrain(s) ? s.minutes : 0), 0);
-const splitLegend = () => `<div class="split-key"><span><i></i>At the piano</span><span><i class="t"></i>Train</span></div>`;
-function splitLine(total, train){
-  if (!train) return '';
-  const pct = Math.round(train / total * 100);
-  return `<div class="tsplit"><div class="split-bar"><i style="width:${100 - pct}%"></i><i class="t" style="width:${pct}%"></i></div>
-    <div class="row between small"><span><b>${fmtMin(total - train)}</b> <span class="muted">at the piano</span></span><span><b>${fmtMin(train)}</b> <span class="muted">in Train · ${pct}%</span></span></div></div>`;
+const isClass = s => !!s.cls;
+const classMins = list => list.reduce((a, s) => a + (isClass(s) ? s.minutes : 0), 0);
+const splitLegend = (t = 1, c = 0) => `<div class="split-key"><span><i></i>At the piano</span>${t ? '<span><i class="t"></i>Train</span>' : ''}${c ? '<span><i class="c"></i>Class</span>' : ''}</div>`;
+function splitLine(total, train, cls = 0){
+  if (!train && !cls) return '';
+  const pt = train / total * 100, pc = cls / total * 100, part = (m, l, p) => m ? `<span><b>${fmtMin(m)}</b> <span class="muted">${l} · ${Math.round(p)}%</span></span>` : '';
+  return `<div class="tsplit"><div class="split-bar"><i style="width:${100 - pt - pc}%"></i>${cls ? `<i class="c" style="width:${pc}%"></i>` : ''}<i class="t" style="width:${pt}%"></i></div>
+    <div class="row between wrap small" style="gap:4px 12px"><span><b>${fmtMin(total - train - cls)}</b> <span class="muted">at the piano</span></span>${part(cls, 'in class', pc)}${part(train, 'in Train', pt)}</div></div>`;
 }
 function barChart(vals, labels, o={}){
   // full-width charts held sideways: a wider drawing, so the chart stays ~220 px tall and its text stays normal size
@@ -1161,7 +1165,9 @@ function barChart(vals, labels, o={}){
     const w = Math.max(2, bw*0.68), x = pl + i*bw + (bw-w)/2, h = Math.max(v>0?3:0, H-pb-y(v));
     const fill = o.goal ? (v >= o.goal ? 'var(--accent)' : 'var(--h2)') : (o.hi===i ? 'var(--accent)' : 'var(--h3)');
     const tv = o.top ? Math.min(o.top[i] || 0, v) : 0, th = v > 0 ? h * tv / v : 0, f = o.fmt || fmtMin;
-    s += `<rect x="${x}" y="${H-pb-h}" width="${w}" height="${h}" rx="${Math.min(4,w/2)}" fill="${fill}"><title>${esc(labels[i])}: ${f(v)}${tv ? ` (${f(tv)} in Train)` : ''}</title></rect>`;
+    const cv = o.cls ? Math.min(o.cls[i] || 0, v - tv) : 0, chh = v > 0 ? h * cv / v : 0;
+    s += `<rect x="${x}" y="${H-pb-h}" width="${w}" height="${h}" rx="${Math.min(4,w/2)}" fill="${fill}"><title>${esc(labels[i])}: ${f(v)}${cv ? ` (${f(cv)} in class)` : ''}${tv ? ` (${f(tv)} in Train)` : ''}</title></rect>`;
+    if (chh >= 1) { const cy = H-pb-h+th, r = th < 1 ? Math.min(4,w/2) : 0; s += `<rect x="${x}" y="${cy}" width="${w}" height="${chh}" rx="${r}" fill="var(--cls)" pointer-events="none"/>${r && chh > 5 && chh < h ? `<rect x="${x}" y="${cy+chh-4}" width="${w}" height="4" fill="var(--cls)" pointer-events="none"/>` : ''}`; }
     if (th >= 1) s += `<rect x="${x}" y="${H-pb-h}" width="${w}" height="${th}" rx="${Math.min(4,w/2)}" fill="var(--train)" pointer-events="none"/>${th > 5 && th < h ? `<rect x="${x}" y="${H-pb-h+th-4}" width="${w}" height="4" fill="var(--train)" pointer-events="none"/>` : ''}`;
     if (i % every === 0 || o.lastLabel && i === n-1) s += `<text x="${pl+i*bw+bw/2}" y="${H-7}" text-anchor="middle">${esc(o.short?o.short[i]:labels[i])}</text>`;
   });
@@ -4011,7 +4017,7 @@ function sessionRow(s, showDate){
     <div class="b">
       ${showDate ? `<div class="small muted">${niceDate(s.date)}</div>` : ''}
       ${s.start ? `<div class="tiny muted">${new Date(s.start).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>` : ''}
-      ${(s.focus||[]).length || s.bpm || s.routine || s.notes ? `<div class="tags">${s.notes ? `<span class="tag">🎹 ${fmtNotes(s.notes)} notes</span>` : ''}${s.routine ? `<span class="tag">▶ ${esc(s.routine)}</span>` : ''}${(s.focus||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join('')}${s.bpm ? `<span class="tag">♩ = ${s.bpm}</span>` : ''}</div>` : ''}
+      ${(s.focus||[]).length || s.bpm || s.routine || s.notes || s.cls ? `<div class="tags">${s.cls ? '<span class="tag cls">🎓 Piano class</span>' : ''}${s.notes ? `<span class="tag">🎹 ${fmtNotes(s.notes)} notes</span>` : ''}${s.routine ? `<span class="tag">▶ ${esc(s.routine)}</span>` : ''}${(s.focus||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join('')}${s.bpm ? `<span class="tag">♩ = ${s.bpm}</span>` : ''}</div>` : ''}
       ${(s.pieces||[]).length ? `<div class="small">${s.pieces.map(esc).join(' · ')}</div>` : ''}
       ${s.rating ? `<div class="stars-s">${'★'.repeat(s.rating)}${'☆'.repeat(5-s.rating)}</div>` : ''}
       ${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ''}
@@ -4120,7 +4126,7 @@ VIEWS.today = () => {
 // one line per session, for the week and month lists on the sideways Calendar
 function sessLine(s){
   const d = parse(s.date), p = (s.pieces||[]).map(esc).join(' · '), fo = (s.focus||[]).map(esc).join(', ');
-  const what = p ? p + (fo ? ` <i>· ${fo}</i>` : '') : (fo || (s.routine ? esc(s.routine) : '<i>Practice</i>'));
+  const what = (s.cls ? '🎓 ' : '') + (p ? p + (fo ? ` <i>· ${fo}</i>` : '') : (fo || (s.routine ? esc(s.routine) : s.cls ? '<i>Piano class</i>' : '<i>Practice</i>')));
   return `<div class="sline"><span class="d">${WD[(d.getDay()+6)%7]} ${d.getDate()}</span><span class="m">${fmtMin(s.minutes)}</span><span class="w">${what}</span><span class="st">${s.rating ? '★'.repeat(s.rating) : ''}</span><button class="btn icon ghost" data-act="edit" data-id="${s.id}" aria-label="Edit">${icon('edit')}</button></div>`;
 }
 const weekOf = k => { const d = parse(k); return addDays(d, -((d.getDay()+6)%7)); };
@@ -4207,7 +4213,9 @@ VIEWS.stats = () => {
   const ag = aggregate(S.sessions);
   const days30 = Array.from({length:30}, (_,i) => addDays(t, i-29));
   const tDay = {}; S.sessions.forEach(s => { if (isTrain(s)) tDay[s.date] = (tDay[s.date] || 0) + s.minutes; });
-  const t30 = days30.map(d => tDay[key(d)] || 0), trainAll = trainMins(S.sessions);
+  const t30 = days30.map(d => tDay[key(d)] || 0), trainAll = trainMins(S.sessions), clsAll = classMins(S.sessions);
+  const cDay = {}; S.sessions.forEach(s => { if (isClass(s)) cDay[s.date] = (cDay[s.date] || 0) + s.minutes; });
+  const c30 = days30.map(d => cDay[key(d)] || 0);
   const v30 = days30.map(d => c.day[key(d)]||0);
   const playedDays = Object.keys(c.day).filter(k=>isDone(c.day,k)).length;
   const last30 = v30.reduce((a,b)=>a+b,0);
@@ -4220,7 +4228,7 @@ VIEWS.stats = () => {
   return `<div class="stack">
     <h1>Stats</h1>
     <div class="kpis">
-      <div class="kpi"><div class="l">Total time</div><div class="v">${fmtHours(c.total)}<span class="small muted"> h</span></div>${trainAll ? `<div class="d muted">${fmtHours(trainAll)} h of it in Train</div>` : ''}</div>
+      <div class="kpi"><div class="l">Total time</div><div class="v">${fmtHours(c.total)}<span class="small muted"> h</span></div>${trainAll || clsAll ? `<div class="d muted">${[clsAll ? `${fmtHours(clsAll)} h in class` : '', trainAll ? `${fmtHours(trainAll)} h in Train` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>
       <div class="kpi"><div class="l">Current streak</div><div class="v">${c.st.cur}<span class="small muted"> d</span></div><div class="d muted">best ${c.st.best} d</div></div>
       <div class="kpi"><div class="l">Days played</div><div class="v">${playedDays}</div><div class="d muted">${S.sessions.length} sessions</div></div>
       <div class="kpi"><div class="l">Last 30 days</div><div class="v">${fmtHours(last30)}<span class="small muted"> h</span></div>${delta!==null?`<div class="d ${delta>=0?'up':'down'}">${delta>=0?'▲':'▼'} ${Math.abs(delta)}% vs prior 30</div>`:''}</div>
@@ -4234,7 +4242,7 @@ VIEWS.stats = () => {
       <div style="margin-top:10px">${legend()}</div>
     </div>
     <div class="grid2">
-      <div class="card span2"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">Last 30 days</h3>${t30.some(v=>v) ? splitLegend() : ''}</div>${splitLine(last30, t30.reduce((a,b)=>a+b,0))}${barChart(v30, days30.map(d=>d.toDateString()), {top:t30, goal:S.settings.goal, every:5, short:days30.map(d=>d.getDate()+(d.getDate()===1?' '+MON3[d.getMonth()]:'')), title:'Minutes per day, last 30 days', wide:true})}</div>
+      <div class="card span2"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">Last 30 days</h3>${t30.some(v=>v) || c30.some(v=>v) ? splitLegend(t30.some(v=>v), c30.some(v=>v)) : ''}</div>${splitLine(last30, t30.reduce((a,b)=>a+b,0), c30.reduce((a,b)=>a+b,0))}${barChart(v30, days30.map(d=>d.toDateString()), {top:t30, cls:c30, goal:S.settings.goal, every:5, short:days30.map(d=>d.getDate()+(d.getDate()===1?' '+MON3[d.getMonth()]:'')), title:'Minutes per day, last 30 days', wide:true})}</div>
       <div class="card"><h3>Where your time goes</h3>${hbars(ag.focus.slice(0,8))}</div>
       <div class="card"><h3>Average by weekday</h3>${barChart(ag.wd.map(v=>Math.round(v/weeksSpan)), WD, {h:180, hi:ag.wd.indexOf(Math.max(...ag.wd)), title:'Average minutes per weekday'})}</div>
       ${insightsCard()}
@@ -4288,14 +4296,14 @@ VIEWS.wrap = () => {
   if (sumType === 'month') {
     const n = p.r.endFull.getDate(), y = sumDate.getFullYear(), m = sumDate.getMonth();
     const vals = Array.from({length:n}, (_,i)=>p.day[key(new Date(y,m,i+1))]||0);
-    const top = Array(n).fill(0); p.list.forEach(s => { if (isTrain(s)) top[+s.date.slice(8,10)-1] += s.minutes; });
-    chart = barChart(vals, vals.map((_,i)=>`${i+1} ${MON3[m]}`), {top, goal:S.settings.goal, every:5, short:vals.map((_,i)=>i+1), title:'Minutes per day', wide:true});
+    const top = Array(n).fill(0), cls = Array(n).fill(0); p.list.forEach(s => { if (isTrain(s)) top[+s.date.slice(8,10)-1] += s.minutes; if (isClass(s)) cls[+s.date.slice(8,10)-1] += s.minutes; });
+    chart = barChart(vals, vals.map((_,i)=>`${i+1} ${MON3[m]}`), {top, cls, goal:S.settings.goal, every:5, short:vals.map((_,i)=>i+1), title:'Minutes per day', wide:true});
   } else {
-    const vals = Array(12).fill(0), top = Array(12).fill(0);
-    p.list.forEach(s => { vals[+s.date.slice(5,7)-1] += s.minutes; if (isTrain(s)) top[+s.date.slice(5,7)-1] += s.minutes; });
-    chart = barChart(vals.map(v=>+(v/60).toFixed(1)), MONTHS, {top: top.map(v=>+(v/60).toFixed(1)), short:MON3, hi:vals.indexOf(Math.max(...vals)), fmt:v=>`${+v.toFixed(1)}h`, title:'Hours per month', wide:true});
+    const vals = Array(12).fill(0), top = Array(12).fill(0), cls = Array(12).fill(0);
+    p.list.forEach(s => { vals[+s.date.slice(5,7)-1] += s.minutes; if (isTrain(s)) top[+s.date.slice(5,7)-1] += s.minutes; if (isClass(s)) cls[+s.date.slice(5,7)-1] += s.minutes; });
+    chart = barChart(vals.map(v=>+(v/60).toFixed(1)), MONTHS, {top: top.map(v=>+(v/60).toFixed(1)), cls: cls.map(v=>+(v/60).toFixed(1)), short:MON3, hi:vals.indexOf(Math.max(...vals)), fmt:v=>`${+v.toFixed(1)}h`, title:'Hours per month', wide:true});
   }
-  const topPiece = p.ag.pieces[0], topFocus = p.ag.focus[0], pTrain = trainMins(p.list);
+  const topPiece = p.ag.pieces[0], topFocus = p.ag.focus[0], pTrain = trainMins(p.list), pCls = classMins(p.list);
   const fk = key(p.r.from), tk2 = key(p.r.to);
   const readyIn = S.pieces.filter(x => x.status === 'ready' && (x.history||[]).some(h => h.s === 'ready' && h.d >= fk && h.d <= tk2)).map(x => x.name);
   // biggest tempo gain within the period
@@ -4324,7 +4332,7 @@ VIEWS.wrap = () => {
         <div><b>${p.streak}</b><span>longest streak</span></div>
         <div><b>${p.goalDays}</b><span>goal days</span></div>
       </div>
-      ${pTrain ? `<div class="wr-split">${fmtMin(p.total - pTrain)} at the piano <span>·</span> ${fmtMin(pTrain)} in Train</div>` : ''}
+      ${pTrain || pCls ? `<div class="wr-split">${fmtMin(p.total - pTrain - pCls)} at the piano${pCls ? ` <span>·</span> ${fmtMin(pCls)} in class` : ''}${pTrain ? ` <span>·</span> ${fmtMin(pTrain)} in Train` : ''}</div>` : ''}
       <div class="row" style="margin-top:16px;gap:8px"><button class="btn" style="background:rgba(255,255,255,.18);border:0;color:#fff" data-act="share">${icon('share')} Share</button></div>
     </div>
     <div class="kpis">
@@ -4333,7 +4341,7 @@ VIEWS.wrap = () => {
       <div class="kpi"><div class="l">Best day</div><div class="v">${p.bestDay?fmtMin(p.day[p.bestDay]):'—'}</div><div class="d muted">${p.bestDay?parse(p.bestDay).toLocaleDateString(undefined,{day:'numeric',month:'short'}):''}</div></div>
       <div class="kpi"><div class="l">Favourite day</div><div class="v">${favWd}</div></div>
     </div>
-    <div class="card"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">${sumType==='month'?'Day by day':'Month by month'}</h3>${pTrain ? splitLegend() : ''}</div>${chart}</div>
+    <div class="card"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">${sumType==='month'?'Day by day':'Month by month'}</h3>${pTrain || pCls ? splitLegend(pTrain, pCls) : ''}</div>${chart}</div>
     <div class="grid2">
       <div class="card"><h3>Focus mix</h3>${hbars(p.ag.focus.slice(0,7))}</div>
       <div class="card"><h3>Top pieces</h3>${hbars(p.ag.pieces.slice(0,7))}</div>
@@ -4539,9 +4547,11 @@ function logSheet(sess){
   const isNew = !S.sessions.some(s=>s.id===sess.id);
   const focusOpts = [...new Set([...S.settings.focus, ...(sess.focus||[])])];
   openSheet(`
-    <div class="row between" style="margin-bottom:14px"><h2>${isNew?'Log practice':'Edit session'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
+    <div class="row between" style="margin-bottom:14px"><h2 id="f-title">${isNew ? (sess.cls ? 'Log a class' : 'Log practice') : 'Edit session'}</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
     <div class="stack">
       ${sess.ins ? `<div class="nudge small">${insightsSummary(sess.ins, sess.minutes)}${sess.ins.guess && guessLine(sess.ins.guess) ? `<br>${guessLine(sess.ins.guess)}` : ''}</div>` : ''}
+      ${sess.auto ? '' : `<div><div class="lbl">What was it?</div><div class="seg" id="f-kind" role="group" aria-label="Kind of session" style="display:flex"><button style="flex:1" class="${sess.cls ? '' : 'on'}" data-act="kind" data-v="">🎹 Practice</button><button style="flex:1" class="${sess.cls ? 'on' : ''}" data-act="kind" data-v="1">🎓 Piano class</button></div>
+        <div class="tiny muted" id="f-kindnote" style="margin-top:6px">${sess.cls ? 'A lesson with your teacher. It counts toward your daily goal and shows in its own colour in Stats.' : ''}</div></div>`}
       <label class="f">Date <input type="date" id="f-date" value="${sess.date}" max="${key(today())}"></label>
       <div><div class="lbl">Minutes</div>
         <div class="minutes"><button class="btn" data-act="minAdj" data-d="-5">−5</button><input id="f-min" type="number" inputmode="numeric" min="1" max="600" value="${sess.minutes}"><button class="btn" data-act="minAdj" data-d="5">+5</button></div></div>
@@ -5120,7 +5130,16 @@ const ACT = {
   logNew: el => {
     const k = el.dataset.k;
     const isToday = !k || k === key(today());
-    logSheet(newSession(k, null, isToday ? Date.now() : null));
+    const s = newSession(k, null, isToday ? Date.now() : null);
+    if (el.dataset.cls) Object.assign(s, {cls: true, minutes: 60});
+    logSheet(s);
+  },
+  kind: el => {
+    const on = !!el.dataset.v, isNew = !S.sessions.some(x => x.id === draft.id); draft.cls = on;
+    document.querySelectorAll('#f-kind button').forEach(b => b.classList.toggle('on', !!b.dataset.v === on));
+    document.getElementById('f-kindnote').textContent = on ? 'A lesson with your teacher. It counts toward your daily goal and shows in its own colour in Stats.' : '';
+    if (isNew) document.getElementById('f-title').textContent = on ? 'Log a class' : 'Log practice';
+    const m = document.getElementById('f-min'); if (on && isNew && +m.value < 30) { m.value = 60; splitRender(); }
   },
   edit: el => { const s = S.sessions.find(x=>x.id===el.dataset.id); if (s) logSheet(JSON.parse(JSON.stringify(s))); },
   close: () => closeSheet(),
@@ -5135,7 +5154,7 @@ const ACT = {
     if (!mins || mins < 1) return toast('Enter how many minutes you practiced');
     if (!date || date > key(today())) return toast('Pick a date up to today');
     const before = compute();
-    const s = {...draft, minutes: Math.min(600, mins), date,
+    const s = {...draft, minutes: Math.min(600, mins), date, cls: !!draft.cls,
       focus: [...document.querySelectorAll('#f-focus .chip.on')].map(b=>b.dataset.v),
       pieces: (() => { // chips first, then typed names; typed names snap to an existing piece's spelling; no duplicates
         const known = new Map(pieceList().map(p => [p.key, p.name])), out = new Map();
@@ -5152,6 +5171,7 @@ const ACT = {
     } else delete s.pieceMin;
     const bv = Math.round(+document.getElementById('f-bpm').value);
     s.bpm = bv >= 20 && bv <= 300 ? bv : null;
+    if (!s.cls) delete s.cls;
     if (s.start && key(new Date(s.start)) !== date) s.start = null;
     s.updated = Date.now();
     const i = S.sessions.findIndex(x=>x.id===s.id);
