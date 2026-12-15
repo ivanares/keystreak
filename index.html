@@ -462,6 +462,7 @@ body.pm-open .tabbar{display:none}
 .crown-btn{border-color:color-mix(in srgb,var(--accent) 50%,var(--line));color:var(--accent)}
 .quest{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.quest:last-child{border:0;padding-bottom:0}
 .q-ic{width:30px;height:30px;border-radius:9px;background:var(--surface2);display:grid;place-items:center;color:var(--accent)}.quest.ok .q-ic{color:var(--good)}
+.pn.todo{background:color-mix(in srgb,var(--accent) 28%,var(--surface2));color:var(--text);box-shadow:0 5px 0 rgba(0,0,0,.3)}
 .pn.mist{background:color-mix(in srgb,var(--accent2) 30%,var(--surface2));color:var(--accent2);box-shadow:0 5px 0 rgba(0,0,0,.3)}
 .ls-top{display:flex;align-items:center;gap:12px}
 .ls-bar{flex:1;height:12px;border-radius:6px;background:var(--surface2);overflow:hidden}.ls-bar i{display:block;height:100%;border-radius:6px;background:var(--accent);transition:width .35s}
@@ -519,6 +520,38 @@ body.pm-open .tabbar{display:none}
 .pk-w span{font-size:9px;color:#8a8190;margin-bottom:5px;pointer-events:none}
 .pk-b{position:absolute;top:0;height:62%;background:#1d1a22;border:0;border-radius:0 0 5px 5px;z-index:1;padding:0;cursor:pointer}
 .pk .target{background:var(--accent2)!important}
+.pk .lab{font-size:11px;font-weight:700;color:#1d1a22;margin-bottom:6px;pointer-events:none}
+.pk-b .lab{position:absolute;left:0;right:0;bottom:4px;text-align:center;color:#fff;margin:0}
+.ln-card{display:grid;gap:12px}
+.ln-card h2{margin:0;font-size:22px}
+.ln-card p{margin:0;line-height:1.5}
+.ln-vis{background:var(--surface2);border-radius:14px;padding:10px 12px}
+.ln-vis .staff{max-width:420px;max-height:170px;margin:0 auto;display:block}
+.ln-vis .pk{height:clamp(100px,20vh,150px);margin-top:0}
+.ln-plays{display:flex;flex-wrap:wrap;gap:8px}
+.ln-dots{display:flex;gap:6px;justify-content:center}
+.ln-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.ln-dots i.on{background:var(--accent)}
+.ln-nav{display:flex;gap:8px}
+.ln-nav .btn{flex:1}
+.ln-tab{width:100%;border-collapse:collapse;font-size:14px}
+.ln-tab td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.ln-tab td:last-child{text-align:right;color:var(--muted)}
+.qz{display:grid;gap:12px}
+.qz-q{font-size:18px;font-weight:600;line-height:1.4}
+.qz-c{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.qz-c .btn{justify-content:flex-start;text-align:left;min-height:48px;white-space:normal}
+.qz-no{opacity:.45;text-decoration:line-through}
+.qz-ok{color:var(--good);font-weight:600}
+.ln-check{display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:12px;margin-top:2px}
+.ln-check .qz-q{font-size:16px}
+.dyn{font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:1.15em}
+.ln-vis .rhy{display:block;margin:0 auto;height:auto;max-width:100%}
+.rhy .ts{font:700 22px Georgia,serif;fill:var(--text)}
+.ln-grand{border-left:4px solid var(--muted)}
+.ln-signs{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.circle5{display:block;width:100%;max-width:300px;margin:0 auto}
+.pn-learn{margin-top:4px;display:flex;width:fit-content;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .pk .root{background:color-mix(in srgb,var(--accent) 55%,#fff)!important}
 .pk .ok{background:var(--good)!important}
 .pk .bad{background:var(--danger)!important}
@@ -2130,7 +2163,7 @@ const dstep = n => Math.floor(n / 12) * 7 + NAT_STEP[n % 12]; // diatonic positi
 const naturals = (lo, hi) => { const a = []; for (let n = lo; n <= hi; n++) if (!isBlackKey(n)) a.push(n); return a; };
 const READ_RANGE = {treble: [60, 81], bass: [40, 60]};      // C4–A5, E2–C4
 const KBD_RANGE = {treble: [60, 83], bass: [36, 60], ear: [48, 83]};
-const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training', chord:'Theory', chordear:'Ear training', interval:'Theory', keysig:'Theory'};
+const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training', chord:'Theory', chordear:'Ear training', interval:'Theory', keysig:'Theory', quiz:'Theory'};
 const rnd = n => Math.floor(Math.random() * n);
 const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
 
@@ -2180,7 +2213,7 @@ function synthNote(n, v = 90, when = 0, dur = 0.6){
 // On-screen keyboard: works as input without a MIDI piano, and shows targets/feedback with one.
 // Keys narrower than ~32 px are hard to hit on a phone: then show a window of the keyboard with ‹ › to move an octave.
 const KB = {};
-function pianoKeys(lo, hi, marks = {}){
+function pianoKeys(lo, hi, marks = {}, labels = {}){
   let whites = naturals(lo, hi), nav = '';
   const fit = Math.max(8, Math.floor((Math.min(window.innerWidth || 1000, 1180) - 100) / 32));
   if (whites.length > fit) {
@@ -2203,8 +2236,8 @@ function pianoKeys(lo, hi, marks = {}){
   const w = 100 / whites.length;
   let s = nav ? `<div class="pk-wrap"><button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="-7" ${nav[0] ? '' : 'disabled'} aria-label="Lower keys">‹</button>` : '';
   s += `<div class="pk" role="group" aria-label="Keyboard">`;
-  whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${n % 12 === 0 ? `<span>${noteName(n, true)}</span>` : ''}</button>`);
-  whites.forEach((n, i) => { const b = n + 1; if (b <= hi && i < whites.length - 1 && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}"></button>`; });
+  whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${labels[n] ? `<span class="lab">${labels[n]}</span>` : n % 12 === 0 ? `<span>${noteName(n, true)}</span>` : ''}</button>`);
+  whites.forEach((n, i) => { const b = n + 1; if (b <= hi && i < whites.length - 1 && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}">${labels[b] ? `<span class="lab">${labels[b]}</span>` : ''}</button>`; });
   s += '</div>';
   return nav ? s + `<button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="7" ${nav[1] ? '' : 'disabled'} aria-label="Higher keys">›</button></div>` : s;
 }
@@ -2418,6 +2451,7 @@ function trainerHTML(){
       </div></div>`;
   }
   else if (sc === 'lesson') body = lessonHTML(d);
+  else if (sc === 'learn' && TR.ln) body = learnHTML();
   else if (sc === 'lesson-result') body = lessonResultHTML(d);
   else if (sc === 'games') {
     const st = trainStreak(), bs = bestDrill('scale'), br = bestDrill('read'), be = bestDrill('ear');
@@ -2566,7 +2600,22 @@ const TR_ACT = {
   xpGoal: el => { S.settings.xpGoal = +el.dataset.v; S.settingsUpdated = Date.now(); save(); trRender(); },
   lsHome: () => { trGo('home'); pathScroll(); },
   lsQuit: () => { TR.L = null; trGo('home'); pathScroll(); },
-  lsLocked: () => toast('Finish the steps before it first (★★ opens the next one)'),
+  lsLocked: () => toast('Finish the steps before it first (★ opens the next one)'),
+  lnOpen: el => lnOpen(el.dataset.v, null),
+  lnPeek: () => { const d = TR.d; if (d && d.lesson) lnOpen(d.lesson.step.id, {d}); },
+  lnNext: () => { TR.ln.i++; trRender(); document.querySelector('.tr .pm')?.scrollTo(0, 0); },
+  lnPrev: () => { TR.ln.i--; trRender(); },
+  lnDone: () => lnDone(),
+  lnClose: () => { const r = TR.ln && TR.ln.ret; if (r && r.d) return lnDone(); TR.ln = null; trGo('home'); pathScroll(); },
+  lnPlay: el => { const m = el.dataset.m, vel = el.dataset.vel ? el.dataset.vel.split(',').map(Number) : null;
+    if (m === 'prog') return el.dataset.v.split('|').forEach((c, i) => c.split(',').map(Number).forEach(n => synthNote(n, 78, 0.05 + i * 1.1, 1.0)));
+    const ns = el.dataset.v.split(',').map(Number);
+    if (m === 'chord') return ns.forEach(n => synthNote(n, 80, 0.05, 1.3));
+    if (m === 'rhy') { const ds = el.dataset.d.split(',').map(Number), b = 60 / (+el.dataset.bpm || 92), st = +el.dataset.st || 0.9; let t = 0.05;
+      ns.forEach((n, i) => { if (n) synthNote(n, vel ? vel[i] : 88, t, ds[i] * b * st); t += ds[i] * b; }); return; }
+    ns.forEach((n, i) => synthNote(n, vel ? vel[i] : 85, 0.05 + i * 0.45, 0.55)); },
+  lnCheck: el => { const ln = TR.ln, z = ln && ln.ck[ln.i]; if (!z) return; if (el.dataset.v === z.a) ln.ok[ln.i] = 1; else (ln.wr[ln.i] ||= []).push(el.dataset.v); trRender(); },
+  lnKey: () => {},
   trSetup: el => trGo(el.dataset.v + '-setup'),
   trOct: el => { TR.oct = +el.dataset.v; trRender(); },
   trPc: el => { TR.pc = +el.dataset.v; trRender(); },
@@ -2782,6 +2831,7 @@ const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
 // ---- shared 10-round flow ----
 const GAME_NEXT = {
+  quiz: d => { const it = d.deal(), z = QUIZ[it.t][it.i % QUIZ[it.t].length](); d.qz = {...z, c: shuffle([...new Set(z.c)])}; d.wrong = new Set(); },
   chord: d => { const it = d.deal(); d.root = it.root; d.q = it.q; d.pcs = new Set(chordTones(d.root, d.q).map(spPc)); d.sel = new Set(); d.attempted = false; TR.held = new Set(); },
   chordear: d => { d.q = d.deal().q; d.base = d.rootDeal(); d.choices = GAME_LEVELS.chordear[d.level].q; chordPlay(d); },
   interval: d => { const it = d.deal(); d.iv = it.iv; d.down = it.down; d.root = d.rootDeal() + (it.down ? 12 : 0); d.target = d.down ? d.root - d.iv : d.root + d.iv; },
@@ -2959,6 +3009,7 @@ const GAME_ACT = {
       else if (d.mode === 'chord') earAnswer(d, el.dataset.v === d.answer, `It was ${d.answer} (${chordWords(d.root, d.q)})`, `You chose ${el.dataset.v}`);
     }
     else if (d.type === 'chordear') roundAnswer(d, el.dataset.v === d.q, `It was ${CHORDS[d.q].name}`, `You chose ${CHORDS[el.dataset.v] ? CHORDS[el.dataset.v].name : el.dataset.v}`);
+    else if (d.type === 'quiz') { const ok = el.dataset.v === d.qz.a; if (!ok) d.wrong.add(el.dataset.v); roundAnswer(d, ok, d.qz.why, null); }
     else if (d.type === 'keysig') roundAnswer(d, el.dataset.v === d.answer, `It’s ${d.answer} (${Math.abs(d.n)} ${d.n >= 0 ? 'sharp' : 'flat'}${Math.abs(d.n) === 1 ? '' : 's'})`, `You chose ${el.dataset.v}`);
     trRender();
   },
@@ -3580,6 +3631,7 @@ function levelUpHTML(d){
 const levelBadge = t => `${ROUTED[t] ? (routeOf(t) === 'piano' ? '🎹 ' : '📱 ') : ''}Level ${topLevel(t) + 1}/${GAME_LEVELS[t].length}`;
 // a fresh deck of questions for one round at one level
 function dealerFor(type, lv){
+  if (type === 'quiz') return makeDeck(QUIZ[lv].map((_, i) => ({t: lv, i})), x => x.i);
   const L = GAME_LEVELS[type][lv], items = [];
   if (type === 'read') {
     const weak = readWeak(lv);
@@ -3673,56 +3725,72 @@ function earScreenHTML(d){
 // main game level in free play, so nobody starts from zero.
 const PATH = [
   {name: 'First steps', steps: [
+    {id: 'thands', name: 'Hands and fingers', mix: [['quiz', 'thands', 10]]},
     {id: 'u1a', name: 'Notes on the treble staff', mix: [['read', 0, 10]]},
+    {id: 'tlen', name: 'Note lengths', mix: [['quiz', 'tlen', 10]]},
     {id: 'u1b', name: 'Steps and skips', mix: [['interval', 0, 10]]},
     {id: 'u1c', name: 'Hear 3rds, 5ths and octaves', mix: [['ear', 0, 7, 'pick'], ['interval', 0, 3]]},
     {id: 'u1d', name: 'Major chords', mix: [['chord', 0, 10]]},
   ]},
   {name: 'Chords begin', steps: [
+    {id: 'tbar', name: 'Counting a bar', mix: [['quiz', 'tbar', 10]]},
     {id: 'u2a', name: 'Major or minor?', mix: [['chordear', 0, 7], ['chord', 0, 3]]},
     {id: 'u2b', name: 'Major and minor chords', mix: [['chord', 1, 7], ['chordear', 0, 3]]},
+    {id: 'tacc', name: 'Sharps, flats and naturals', mix: [['quiz', 'tacc', 10]]},
     {id: 'u2c', name: 'Key signatures: up to 2', mix: [['keysig', 0, 10]]},
     {id: 'u2d', name: 'Above and below the staff', mix: [['read', 1, 10]]},
   ]},
   {name: 'Down low', steps: [
     {id: 'u3a', name: 'Notes on the bass staff', mix: [['read', 2, 10]]},
+    {id: 'tgrand', name: 'Both hands on paper', mix: [['quiz', 'tgrand', 10]]},
     {id: 'u3b', name: 'Hear 2nds and 4ths', mix: [['ear', 1, 7, 'pick'], ['interval', 0, 3]]},
+    {id: 'trest', name: 'Rests', mix: [['quiz', 'trest', 10]]},
     {id: 'u3c', name: 'Minor intervals', mix: [['interval', 1, 7], ['ear', 1, 3, 'pick']]},
     {id: 'u3d', name: 'Chords on every root', mix: [['chord', 2, 8], ['chordear', 0, 2]]},
   ]},
   {name: 'Wider ears', steps: [
     {id: 'u4a', name: 'Hear diminished chords', mix: [['chordear', 1, 8], ['chord', 2, 2]]},
+    {id: 'tdots', name: 'Dots and ties', mix: [['quiz', 'tdots', 10]]},
     {id: 'u4b', name: 'Bass clef ledger lines', mix: [['read', 3, 10]]},
     {id: 'u4c', name: 'Key signatures: up to 4', mix: [['keysig', 1, 10]]},
+    {id: 'tdyn', name: 'Loud and soft', mix: [['quiz', 'tdyn', 10]]},
     {id: 'u4d', name: 'Hear 6ths and minor 2nds', mix: [['ear', 2, 8, 'pick'], ['interval', 1, 2]]},
   ]},
   {name: 'Colours of chords', steps: [
     {id: 'u5a', name: 'Diminished and augmented', mix: [['chord', 3, 8], ['chordear', 2, 2]]},
+    {id: 'tinv', name: 'Chord inversions', mix: [['quiz', 'tinv', 10]]},
     {id: 'u5b', name: 'Hear augmented chords', mix: [['chordear', 2, 8], ['chord', 3, 2]]},
     {id: 'u5c', name: 'Every interval above', mix: [['interval', 2, 8], ['ear', 2, 2, 'pick']]},
+    {id: 'ttempo', name: 'Tempo words', mix: [['quiz', 'ttempo', 10]]},
     {id: 'u5d', name: 'Both clefs', mix: [['read', 4, 10]]},
   ]},
   {name: 'Every key', steps: [
     {id: 'u6a', name: 'All major keys', mix: [['keysig', 2, 10]]},
+    {id: 'tfing', name: 'Scale fingering', mix: [['quiz', 'tfing', 10]]},
     {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8, 'pick'], ['interval', 2, 2]]},
+    {id: 'teighth', name: 'Eighth notes and 6/8', mix: [['quiz', 'teighth', 10]]},
     {id: 'u6c', name: 'Intervals above or below', mix: [['interval', 3, 8], ['ear', 3, 2]]},
     {id: 'u6d', name: 'Hear them going down', mix: [['ear', 4, 10]]},
   ]},
   {name: 'Sevenths', steps: [
+    {id: 'tminor', name: 'Minor scales', mix: [['quiz', 'tminor', 10]]},
     {id: 'u7a', name: 'Build 7th chords', mix: [['chord', 4, 8], ['chordear', 3, 2]]},
     {id: 'u7b', name: 'Hear 7th chords', mix: [['chordear', 3, 8], ['chord', 4, 2]]},
     {id: 'u7c', name: 'Major and minor keys', mix: [['keysig', 3, 10]]},
+    {id: 'tprog', name: 'Chords in a key', mix: [['quiz', 'tprog', 10]]},
     {id: 'u7d', name: 'Every chord by ear', mix: [['chordear', 4, 10]]},
   ]},
   {name: 'Golden ears', steps: [
+    {id: 'tsigns', name: 'Signs in the music', mix: [['quiz', 'tsigns', 10]]},
     {id: 'u8a', name: 'Name the note after a C', mix: [['ear', 5, 10]]},
+    {id: 'tenh', name: 'One note, two names', mix: [['quiz', 'tenh', 10]]},
     {id: 'u8b', name: 'Name the chord by ear', mix: [['ear', 6, 10]]},
     {id: 'u8c', name: 'Perfect pitch', mix: [['ear', 7, 10]]},
   ]},
 ];
 const PATH_STEPS = PATH.flatMap((u, ui) => [...u.steps.map(s => ({...s, unit: ui})), {id: `u${ui + 1}x`, name: 'Checkpoint', chk: true, unit: ui}]);
-const GAME_NAME = {read: 'Note reading', ear: 'Ear training', interval: 'Intervals', chord: 'Chord builder', chordear: 'Chord ear', keysig: 'Key signatures'};
-const GAME_EMO = {read: '🎵', ear: '👂', interval: '📏', chord: '🎹', chordear: '🎧', keysig: '🔑'};
+const GAME_NAME = {read: 'Note reading', ear: 'Ear training', interval: 'Intervals', chord: 'Chord builder', chordear: 'Chord ear', keysig: 'Key signatures', quiz: 'Theory quiz'};
+const GAME_EMO = {read: '🎵', ear: '👂', interval: '📏', chord: '🎹', chordear: '🎧', keysig: '🔑', quiz: '📚'};
 const lessonStars = (score, total) => score >= total ? 3 : score >= total - 1 ? 2 : score >= Math.ceil(total * 0.7) ? 1 : 0;
 const stepStars = id => S.drills.filter(x => x.type === 'lesson' && x.step === id).reduce((m, x) => Math.max(m, lessonStars(x.score, x.total)), 0);
 const stepFree = s => !s.chk && bestStars(s.mix[0][0], s.mix[0][1]) >= 2; // already beaten in free play
@@ -3769,6 +3837,7 @@ function mLabel(m){
   if (m.type === 'ear') return it.mode === 'chord' ? `${chordWords(it.root, it.q)} chord by ear` : it.mode === 'note' ? `${pcName(m.pc ?? 0)} by ear` : `${INTERVALS[it.iv]}${it.down ? ' down' : ''} by ear`;
   if (m.type === 'chord') return `Build ${chordWords(it.root, it.q)}`;
   if (m.type === 'chordear') return `${CHORDS[it.q]?.name} chord by ear`;
+  if (m.type === 'quiz') return `${PATH_STEPS.find(s => s.id === it.t)?.name || 'Theory'} question`;
   if (m.type === 'keysig') return `${sig(it.k?.[1] || 0)}${it.minor ? ' (minor)' : ''}`;
   return GAME_NAME[m.type] || '';
 }
@@ -3835,12 +3904,819 @@ function fadeCard(){
 }
 // ---- crowns: a ★★★ step replayed against the clock: all 10 right first time, inside the time allowed
 const stepCrown = id => S.drills.some(x => x.type === 'lesson' && x.step === id && x.crown);
-const qLimit = d => d.type === 'read' ? 3 : d.type === 'keysig' || d.type === 'interval' ? 4.5 : d.type === 'chord' ? 6 : d.type === 'ear' && d.mode === 'chord' ? 7 : 5.5;
+const qLimit = d => d.type === 'quiz' ? 10 : d.type === 'read' ? 3 : d.type === 'keysig' || d.type === 'interval' ? 4.5 : d.type === 'chord' ? 6 : d.type === 'ear' && d.mode === 'chord' ? 7 : 5.5;
 const crownAllowed = s => !s.chk && !s.mist && stepStars(s.id) >= 3 && !stepCrown(s.id);
 
+
+// ---- learn first: short illustrated pages that explain a new idea before its first lesson. Tap a key to hear it.
+// Most pages end with a quick check question. Theory steps (type 'quiz') are lessons made of questions like these.
+const N = pc => pcName(pc, true);                    // a note name in your naming style (C or Do)
+const SP = (L, acc = 0) => spelled([L, acc], true);  // a spelled name: F♯, B♭
+const scaleOf = (r, pat = SCALES.major) => pat.reduce((a, s) => [...a, a[a.length - 1] + s], [r]);
+const pickOf = a => a[rnd(a.length)];
+const Q = (q, c, why, v = '') => ({q, c, a: c[0], why, v});   // the first choice is the right one; choices are shuffled when shown
+const lnKb = (lo, hi, marks = {}, labels = {}) => `<div class="ln-vis">${pianoKeys(lo, hi, marks, labels).replace(/data-act="trKey"/g, 'data-act="lnKey"')}</div>`;
+const lnMarks = (ns, root) => Object.fromEntries(ns.map((n, i) => [n, i === 0 && root ? 'root' : 'target']));
+const lnLabs = (ns, names) => Object.fromEntries(ns.map((n, i) => [n, names ? names[i] : N(n)]));
+const lnKeys = (ns, names, lo = 60, hi = 72, root = true) => lnKb(lo, hi, lnMarks(ns, root), lnLabs(ns, names));
+// a 🔊 button. mode: seq (one by one), chord (together), prog (chords one after another: groups split by |), rhy (rhythm: o.d beats each, 0 = rest)
+function lnPlay(label, ns, mode = 'seq', o = {}){
+  const v = mode === 'prog' ? ns.map(c => c.join(',')).join('|') : ns.join(',');
+  return `<button class="btn" data-act="lnPlay" data-v="${v}" data-m="${mode}"${o.d ? ` data-d="${o.d.join(',')}"` : ''}${o.vel ? ` data-vel="${o.vel.join(',')}"` : ''}${o.bpm ? ` data-bpm="${o.bpm}"` : ''}${o.st ? ` data-st="${o.st}"` : ''}>🔊 ${label}</button>`;
+}
+const lnPlays = (...b) => `<div class="ln-plays">${b.join('')}</div>`;
+const lnTable = rows => `<table class="ln-tab">${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+const lnSig = n => `<div class="ln-vis">${keySigSVG(n)}</div>`;
+const dyn = t => `<span class="dyn">${t}</span>`;
+// several notes on one staff. An item is a natural note (MIDI) or [natural note, '♯' | '♭' | '♮'].
+function staffMany(items, clef, labels = true){
+  const ref = dstep(clef === 'treble' ? 64 : 43), half = 9, bottom = 104, W = 90 + items.length * 46;
+  let s = `<svg class="staff" viewBox="0 -30 ${W} ${labels ? 210 : 185}" role="img" aria-label="${items.map(it => Array.isArray(it) ? N(it[0]) + it[1] : noteName(it)).join(', ')}">`;
+  for (let i = 0; i < 5; i++) s += `<line x1="8" x2="${W - 8}" y1="${bottom - i * 2 * half}" y2="${bottom - i * 2 * half}" stroke="var(--text)" stroke-width="1.5"/>`;
+  s += clef === 'treble' ? `<text x="14" y="${bottom + 14}" class="clef" style="font-size:86px">𝄞</text>` : `<text x="16" y="${bottom - 18}" class="clef" style="font-size:52px">𝄢</text>`;
+  items.forEach((it, i) => {
+    const [n, acc] = Array.isArray(it) ? it : [it, ''], x = 96 + i * 46, off = dstep(n) - ref, y = bottom - off * half;
+    for (let l = -2; l >= off; l -= 2) s += `<line x1="${x - 15}" x2="${x + 15}" y1="${bottom - l * half}" y2="${bottom - l * half}" stroke="var(--text)" stroke-width="1.5"/>`;
+    for (let l = 10; l <= off; l += 2) s += `<line x1="${x - 15}" x2="${x + 15}" y1="${bottom - l * half}" y2="${bottom - l * half}" stroke="var(--text)" stroke-width="1.5"/>`;
+    if (acc) s += `<text x="${x - 21}" y="${y + 7}" text-anchor="middle" style="font-size:24px;fill:var(--text);font-family:serif">${acc}</text>`;
+    s += `<ellipse cx="${x}" cy="${y}" rx="10" ry="7" transform="rotate(-20 ${x} ${y})" fill="var(--accent)"/>`;
+    if (labels) s += `<text x="${x}" y="172" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--muted)">${N(n)}${acc && acc !== '♮' ? acc : ''}</text>`;
+  });
+  return s + '</svg>';
+}
+const lnStaff = (ns, clef = 'treble', labels = true) => `<div class="ln-vis">${staffMany(ns, clef, labels)}</div>`;
+const lnGrand = (tr, bs, labels = true) => `<div class="ln-vis ln-grand">${staffMany(tr, 'treble', labels)}${staffMany(bs, 'bass', labels)}</div>`;
+
+// ---- rhythm on a staff. Tokens: w h q e (whole … eighth), w. h. q. (dotted), ee / eee (beamed), r1 r2 r4 r8 (rests),
+// | bar line, :| repeat, ~ tie to the next note, ( ) slur. Suffix ! = staccato, > = accent. "@1 2" adds a count label underneath.
+const RHY_LEN = {w: 4, h: 2, q: 1, e: .5, 'w.': 6, 'h.': 3, 'q.': 1.5, r1: 4, r2: 2, r4: 1, r8: .5};
+function rhyParse(tokens){
+  const out = []; let tie = false;
+  for (const raw of tokens) {
+    const [t0, label] = raw.split('@'), stac = t0.includes('!'), acc = t0.includes('>'), t = t0.replace(/[!>]/g, '');
+    if (t === '~') { tie = true; continue; }
+    if (t === '|' || t === ':|' || t === '(' || t === ')') { out.push({t, label}); continue; }
+    const group = /^e{2,}$/.test(t) ? t.length : 0, lens = group ? Array(group).fill(.5) : [RHY_LEN[t]];
+    lens.forEach((len, i) => out.push({t: group ? 'g' : t, len, rest: t[0] === 'r', tie: tie && i === 0, stac, acc, label: label ? (group ? label.split(' ')[i] : label) : '', gi: group ? i : -1, gn: group}));
+    tie = false;
+  }
+  return out;
+}
+function rhythmSVG(tokens, ts){
+  const mid = 50, ink = 'var(--text)', L = (x1, y1, x2, y2, w = 1.5) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ink}" stroke-width="${w}"/>`;
+  const head = (x, hollow) => `<ellipse cx="${x}" cy="${mid}" rx="6.5" ry="4.8" transform="rotate(-20 ${x} ${mid})" fill="${hollow ? 'none' : ink}" stroke="${ink}" stroke-width="${hollow ? 2 : 0}"/>`;
+  let x = 16, s = '', prevX = null, slurAt = null, groupX = [];
+  if (ts) { const [a, b] = ts.split('/'); s += `<text x="${x + 8}" y="${mid - 2}" text-anchor="middle" class="ts">${a}</text><text x="${x + 8}" y="${mid + 18}" text-anchor="middle" class="ts">${b}</text>`; x += 32; }
+  for (const it of rhyParse(tokens)) {
+    if (it.t === '|') { s += L(x, 30, x, 70); x += 16; continue; }
+    if (it.t === ':|') { s += `<circle cx="${x - 2}" cy="45" r="2.4" fill="${ink}"/><circle cx="${x - 2}" cy="55" r="2.4" fill="${ink}"/>` + L(x + 4, 30, x + 4, 70) + L(x + 10, 30, x + 10, 70, 4); x += 20; continue; }
+    if (it.t === '(') { slurAt = x + 8; continue; }
+    if (it.t === ')') { if (slurAt != null && prevX != null) s += `<path d="M${slurAt - 4} ${mid + 12} Q${(slurAt + prevX) / 2} ${mid + 28} ${prevX + 4} ${mid + 12}" fill="none" stroke="${ink}" stroke-width="1.6"/>`; slurAt = null; continue; }
+    const cx = x + 8, sx = cx + 6;
+    if (it.rest) {
+      if (it.t === 'r1') s += `<rect x="${cx - 7}" y="40" width="14" height="5.5" fill="${ink}"/>`;
+      else if (it.t === 'r2') s += `<rect x="${cx - 7}" y="44.5" width="14" height="5.5" fill="${ink}"/>`;
+      else if (it.t === 'r4') s += `<path d="M${cx - 3} 33 l6 8 l-5.5 6.5 l6 8 q-8 -3 -5 8" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>`;
+      else s += `<circle cx="${cx - 3}" cy="44" r="2.8" fill="${ink}"/><path d="M${cx - 5} 45 q5 3 9 -2 L${cx - 1} 63" fill="none" stroke="${ink}" stroke-width="1.8"/>`;
+    } else {
+      const hollow = it.t[0] === 'w' || it.t[0] === 'h';
+      s += head(cx, hollow);
+      if (it.t[0] !== 'w') s += L(sx, mid - 1, sx, mid - 32);
+      if (it.t === 'e') s += `<path d="M${sx} ${mid - 32} q2 9 9 13 q3 5 0 12" fill="none" stroke="${ink}" stroke-width="2"/>`;
+      if (it.t.endsWith('.')) s += `<circle cx="${cx + 13}" cy="45" r="2.4" fill="${ink}"/>`;
+      if (it.stac) s += `<circle cx="${cx}" cy="${mid + 11}" r="2.2" fill="${ink}"/>`;
+      if (it.acc) s += `<path d="M${cx - 6} ${mid + 9} L${cx + 6} ${mid + 13} L${cx - 6} ${mid + 17}" fill="none" stroke="${ink}" stroke-width="1.6"/>`;
+      if (it.tie && prevX != null) s += `<path d="M${prevX + 5} ${mid + 7} Q${(prevX + cx) / 2} ${mid + 18} ${cx - 5} ${mid + 7}" fill="none" stroke="${ink}" stroke-width="1.8"/>`;
+      if (it.gi >= 0) { groupX.push(sx); if (it.gi === it.gn - 1) { s += `<rect x="${groupX[0] - .8}" y="${mid - 33}" width="${sx - groupX[0] + 1.6}" height="5" fill="${ink}"/>`; groupX = []; } }
+      prevX = cx;
+    }
+    if (it.label) s += `<text x="${it.label.length > 2 ? cx - 4 : cx}" y="94" text-anchor="${it.label.length > 2 ? 'start' : 'middle'}" style="font-size:13px;font-weight:700;fill:var(--muted)">${it.label}</text>`;
+    x += it.gi >= 0 ? 24 : Math.max({w: 46, 'w.': 50, h: 38, 'h.': 42, q: 30, 'q.': 36, e: 32}[it.t] || 30, it.label ? it.label.length * 7.5 + 12 : 0);
+  }
+  const lines = [30, 40, 50, 60, 70].map(y => L(6, y, x + 4, y, 1.2)).join('');
+  return `<svg class="rhy" viewBox="0 0 ${x + 10} 104" style="width:${Math.round((x + 10) * 1.6)}px" role="img" aria-label="Rhythm">${lines}${s}</svg>`;
+}
+const lnRhy = (tokens, ts) => `<div class="ln-vis">${rhythmSVG(tokens, ts)}</div>`;
+// play a rhythm on one note (n). accent: louder on the first beat of each bar (needs | tokens)
+function lnBeat(label, tokens, o = {}){
+  const ns = [], d = [], vel = []; let bar = true;
+  for (const it of rhyParse(tokens)) {
+    if (it.t === '|') { bar = true; continue; }
+    if (!it.len) continue;
+    if (it.tie && d.length) { d[d.length - 1] += it.len; continue; }
+    ns.push(it.rest ? 0 : o.n || 72); d.push(it.len); vel.push(o.accent && bar ? 118 : it.acc ? 115 : o.accent ? 66 : 88); bar = false;
+  }
+  return lnPlay(label, ns, 'rhy', {d, vel, bpm: o.bpm || 92, st: o.st});
+}
+const hairpin = open => `<svg viewBox="0 0 120 24" width="120" height="24" aria-label="${open ? 'crescendo' : 'diminuendo'}"><path d="${open ? 'M4 12 L116 3 M4 12 L116 21' : 'M4 3 L116 12 M4 21 L116 12'}" stroke="var(--text)" stroke-width="2" fill="none"/></svg>`;
+const fermata = () => `<svg viewBox="0 0 40 26" width="40" height="26" aria-label="fermata"><path d="M5 22 A15 15 0 0 1 35 22" fill="none" stroke="var(--text)" stroke-width="2.5"/><circle cx="20" cy="19" r="2.8" fill="var(--text)"/></svg>`;
+const lnSign = (...a) => `<div class="ln-vis ln-signs">${a.join('')}</div>`;
+// the circle of fifths: major keys outside, their relative minors inside
+function circleSVG(){
+  const maj = [[0,0],[4,0],[1,0],[5,0],[2,0],[6,0],[3,1],[1,-1],[5,-1],[2,-1],[6,-1],[3,0]], sig = ['0','1♯','2♯','3♯','4♯','5♯','6♯','5♭','4♭','3♭','2♭','1♭'];
+  let s = `<svg viewBox="0 0 260 260" class="circle5" role="img" aria-label="Circle of fifths"><circle cx="130" cy="130" r="118" fill="none" stroke="var(--line)" stroke-width="1.5"/><circle cx="130" cy="130" r="70" fill="none" stroke="var(--line)" stroke-width="1.5"/>`;
+  maj.forEach((k, i) => {
+    const a = (i * 30 - 90) * Math.PI / 180, p = r => [130 + r * Math.cos(a), 130 + r * Math.sin(a)];
+    const [x1, y1] = p(96), [x2, y2] = p(56), [x3, y3] = p(126);
+    s += `<text x="${x1}" y="${y1 + 6}" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--text)">${SP(...k)}</text>`;
+    s += `<text x="${x2}" y="${y2 + 5}" text-anchor="middle" style="font-size:11px;fill:var(--muted)">${spelled(relMinor(k), true)}m</text>`;
+    s += `<text x="${x3}" y="${y3 + 4}" text-anchor="middle" style="font-size:10px;fill:var(--muted)">${sig[i]}</text>`;
+  });
+  return `<div class="ln-vis">${s}</svg></div>`;
+}
+const MAJ_IV = [0, 2, 4, 5, 7, 9, 11];
+const spellAt = (L, pc) => { let a = ((pc - LET_PC[L]) % 12 + 12) % 12; if (a > 6) a -= 12; return [L, a]; };
+const majScale = root => MAJ_IV.map((s, k) => spellAt((root[0] + k) % 7, (spPc(root) + s) % 12));
+const DEG_Q = ['major', 'minor', 'minor', 'major', 'major', 'minor', 'diminished'], DEG_N = ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'];
+const C_MAJ = scaleOf(60), G_MAJ = scaleOf(67), D_MAJ = scaleOf(62), F_MAJ = scaleOf(65), A_MIN = scaleOf(57, SCALES['natural minor']);
+const SPL = list => list.map(x => Array.isArray(x) ? SP(...x) : SP(x));
+// one note name with its two-name partner (C♯ = D♭)
+const ENH = [[[0,1],[1,-1]], [[1,1],[2,-1]], [[3,1],[4,-1]], [[4,1],[5,-1]], [[5,1],[6,-1]], [[2,1],[3,0]], [[6,1],[0,0]], [[3,-1],[2,0]], [[0,-1],[6,0]]];
+
+// each page: [title, body, quick check]. Functions, so note names follow Settings → Note names.
+const TEACH = {
+  // ======== UNIT 1 ========
+  thands: [
+    ['Finger numbers', () => `<p>Pianists number the fingers <b>1 to 5</b> on both hands: thumb = 1, index = 2, middle = 3, ring = 4, little finger = 5. Small numbers printed by the notes tell you which finger to use.</p>
+      ${lnKeys([60, 62, 64, 65, 67], ['1', '2', '3', '4', '5'], 60, 72)}<p class="small muted">Right hand in the <b>${N(0)} position</b>: one finger over each key, thumb on ${N(0)}.</p>`,
+      () => Q('Which finger is number 1?', ['The thumb', 'The little finger', 'The index finger'], 'Finger 1 is the thumb, on both hands.')],
+    ['The left hand', () => `<p>The left hand uses the <b>same numbers</b>: thumb = 1. Because the hand is mirrored, the numbers run the other way on the keys.</p>
+      ${lnKeys([48, 50, 52, 53, 55], ['5', '4', '3', '2', '1'], 48, 60)}<p class="small muted">Left hand in the ${N(0)} position: little finger (5) on ${N(0)}, thumb (1) on ${N(7)}.</p>`,
+      () => Q(`Left hand on ${N(0)} ${N(2)} ${N(4)} ${N(5)} ${N(7)}. Which finger plays ${N(7)}?`, ['1, the thumb', '5, the little finger', '3, the middle finger'], 'In the left hand the thumb is on the right, so it gets the highest note.')],
+    ['Hand shape', () => `<p>Curve your fingers as if you’re holding a small ball. Play on the <b>fingertips</b>, close to the keys. Keep the wrist level with the keys and the shoulders loose.</p>
+      <p>Tension is the enemy: if your arm or shoulders tighten, stop, shake out, and start again slowly.</p>`,
+      () => Q('How should your fingers be?', ['Gently curved, playing on the tips', 'Flat and straight', 'Pressed down hard'], 'Curved fingers are stronger, faster and stay relaxed.')],
+    ['How to sit', () => `<p>Sit facing <b>middle ${N(0)}</b>, on the front half of the bench, far enough back that your elbows can move freely. Forearms are roughly level with the keys. Feet flat on the floor, the right one near the pedal.</p>`,
+      () => Q('Where should you sit?', [`Facing middle ${N(0)}`, 'Facing the lowest keys', 'Facing the highest keys'], `Centred on middle ${N(0)}, both hands reach the whole keyboard.`)],
+  ],
+  u1a: [
+    ['The names of the notes', () => `<p>The white keys are named with seven letters, ${[0,2,4,5,7,9,11].map(N).join(' ')}, and then they start again. To find ${N(0)}, look for a group of <b>two black keys</b>: ${N(0)} is the white key just to their left.</p>
+      ${lnKb(60, 72, {60: 'root', 72: 'root'}, lnLabs(C_MAJ))}<p class="small muted">Tap any key to hear it.</p>${lnPlays(lnPlay('Play them in order', C_MAJ))}`,
+      () => Q(`Where is ${N(0)}?`, ['Just left of the two black keys', 'Just left of the three black keys', 'Between the two black keys'], `${N(0)} sits just left of each group of two black keys. ${N(5)} sits left of the three.`)],
+    ['Notes on the staff', () => `<p>Music is written on five lines, the <b>staff</b>. Each line and each space between them is one white key. Going up one place (line → space → line) is the next letter.</p>
+      ${lnStaff(C_MAJ)}<p><b>Middle ${N(0)}</b> is the ${N(0)} in the middle of your piano. On this staff it sits on a short line of its own, below.</p>${lnPlays(lnPlay('Hear them', C_MAJ))}`,
+      () => Q('A note moves from a line to the space just above it. It goes up by…', ['One letter (the next white key)', 'Two letters', 'One black key'], 'Line, space, line, space: each step is the next letter.')],
+    ['A trick to remember them', () => `<p>The <b>lines</b>, from the bottom: ${[64,67,71,74,77].map(N).join(' ')}. <i>Every Good Boy Does Fine.</i></p>${lnStaff([64,67,71,74,77])}
+      <p>The <b>spaces</b>, from the bottom, spell ${[65,69,72,76].map(N).join(' ')}: <i>FACE</i>.</p>${lnStaff([65,69,72,76])}`,
+      () => Q('Which note is on the bottom line of the treble staff?', [N(4), N(5), N(7)], `Every Good Boy Does Fine: the bottom line is ${N(4)}.`, lnStaff([64], 'treble', false))],
+    ['Landmarks', () => `<p>Don’t count from the bottom every time. Learn a few <b>landmarks</b> and read the rest as a step or a skip from them:</p>
+      ${lnStaff([60, 67, 72, 77])}<p class="small muted">Middle ${N(0)} below the staff · ${N(7)} on the 2nd line, where the treble clef curls · ${N(0)} in the 3rd space · ${N(5)} on the top line.</p>`,
+      () => Q(`The treble clef curls around the line of…`, [N(7), N(0), N(4)], `That’s why it’s also called the ${N(7)} clef.`)],
+    ['In the lesson', () => `<p>A note appears on the staff. Play it, on your piano or on the screen.</p><p>Any octave counts: every ${N(0)} on the piano is a ${N(0)}. Take your time. Speed comes later.</p>`],
+  ],
+  tlen: [
+    ['The beat', () => `<p>Music has a steady pulse, the <b>beat</b>: like a clock ticking, or your foot tapping along. How long a note lasts is counted in beats.</p>${lnPlays(lnBeat('Tap along', ['q','q','q','q','q','q','q','q']))}`,
+      () => Q('What is the beat?', ['A steady pulse you can tap your foot to', 'How loud the music is', 'The highest note in a piece'], 'Everything in rhythm is counted against the beat.')],
+    ['Quarter, half and whole', () => `<p>The shape of a note tells its length:</p>${lnRhy(['q@1', 'h@1 2', 'w@1 2 3 4'])}
+      ${lnTable([['Quarter note: filled, with a stem', '1 beat'], ['Half note: hollow, with a stem', '2 beats'], ['Whole note: hollow, no stem', '4 beats']])}
+      ${lnPlays(lnBeat('Quarter', ['q']), lnBeat('Half', ['h']), lnBeat('Whole', ['w']))}`,
+      () => Q('How many beats does a half note last?', ['2', '1', '4'], 'A half note is half of a whole note: 2 beats.', lnRhy(['h']))],
+    ['Eighth notes', () => `<p>An <b>eighth note</b> has a flag and lasts <b>half a beat</b>. Two of them fill one beat, so they’re usually joined by a beam. Count them “1 and”.</p>
+      ${lnRhy(['ee@1 &', 'ee@2 &', 'q@3', 'q@4'])}${lnPlays(lnBeat('Hear it', ['ee', 'ee', 'q', 'q']))}`,
+      () => Q('Two eighth notes together last…', ['1 beat', '2 beats', 'Half a beat'], 'Each eighth is half a beat, so two make one.')],
+    ['Count out loud', () => `<p>Say the counts while you play, and keep the beat steady. A long note is held while you keep counting.</p>
+      ${lnRhy(['q@1', 'q@2', 'h@3 4', '|', 'w@1 2 3 4'])}${lnPlays(lnBeat('Hear it', ['q', 'q', 'h', 'w']))}`,
+      () => Q('Which one lasts the longest?', ['Whole note', 'Half note', 'Quarter note'], 'Whole 4 · half 2 · quarter 1.')],
+  ],
+  u1b: [
+    ['Intervals', () => `<p>An <b>interval</b> is the distance between two notes. Count the letters, and count both ends: from ${N(0)} to ${N(4)} is ${N(0)}-${N(2)}-${N(4)}, three letters, so it’s a <b>3rd</b>.</p>
+      ${lnKeys([60, 62, 64], null)}${lnPlays(lnPlay('A 3rd', [60, 64]))}`,
+      () => Q(`${N(0)} up to ${N(7)} is a…`, ['5th', '4th', '6th'], `${N(0)} ${N(2)} ${N(4)} ${N(5)} ${N(7)}: five letters, a 5th.`)],
+    ['Steps and skips', () => `<p>A <b>2nd</b> is a step: the very next white key. A <b>3rd</b> is a skip: jump over one white key. A <b>5th</b>: count five white keys. An <b>octave</b> (8): the next key with the same name.</p>
+      ${lnKeys([60, 62, 64, 67, 72], [N(0), '2nd', '3rd', '5th', 'oct'])}${lnPlays(lnPlay('2nd', [60, 62]), lnPlay('3rd', [60, 64]), lnPlay('5th', [60, 67]), lnPlay('Octave', [60, 72]))}`,
+      () => Q('On the staff, a 3rd goes from a line to…', ['The next line up', 'The space just above', 'Two lines up'], 'Line to line (or space to space) skips one note: a 3rd.')],
+    ['Half steps: the exact size', () => `<p>A <b>half step</b> is one key to the very next key, black or white. Some white keys have no black key between them (${N(4)}-${N(5)} and ${N(11)}-${N(0)}), so that’s a half step too.</p>
+      ${lnTable([['Major 2nd', '2 half steps'], ['Major 3rd', '4 half steps'], ['5th', '7 half steps'], ['Octave', '12 half steps']])}`,
+      () => Q('How many half steps in a major 3rd?', ['4', '3', '5'], 'Major 3rd = 4 half steps, e.g. C to E.')],
+    ['Watch out for black keys', () => `<p>From ${N(0)}, ${N(5)} and ${N(7)} the white keys give the right major 3rd. From ${N(2)}, ${N(4)}, ${N(9)} or ${N(11)} it needs a black key, because one of the steps is only a half step:</p>${lnKeys([62, 66], [N(2), SP(3, 1)])}
+      <p>The same goes for the major 2nd from ${N(4)} (→ ${SP(3, 1)}) and from ${N(11)} (→ ${SP(0, 1)}).</p>`,
+      () => Q(`What’s a major 3rd above ${N(9)}?`, [SP(0, 1), N(0), N(2)], `${N(9)} to ${N(0)} is only 3 half steps. A major 3rd needs 4: ${SP(0, 1)}.`)],
+    ['In the lesson', () => `<p>You see a starting note and a name, like “major 3rd above”. Play the note that is that far above it. Count the half steps if you’re not sure.</p>`],
+  ],
+  u1c: [
+    ['Hearing intervals', () => `<p>Now you listen instead of read. Two notes play, one after the other. You pick how far apart they are.</p><p>The trick: every interval is the start of a song you know. Tap each one and hum along.</p>
+      ${lnPlays(lnPlay('A 3rd · When the Saints', [60, 64]), lnPlay('A 5th · Twinkle Twinkle', [60, 67]), lnPlay('Octave · Over the Rainbow', [60, 72]))}`,
+      () => Q('Which song starts with a 5th?', ['Twinkle Twinkle', 'Oh When the Saints', 'Somewhere Over the Rainbow'], '“Twin-kle” jumps up a 5th.')],
+    ['Listen for the size', () => `<p>A <b>3rd</b> is a small, sweet jump. A <b>5th</b> is open and strong. An <b>octave</b> jumps to the “same” note, higher. Play them a few times each.</p>
+      ${lnPlays(lnPlay('3rd', [60, 64]), lnPlay('5th', [60, 67]), lnPlay('Octave', [60, 72]), lnPlay('3rd from G', [67, 71]), lnPlay('5th from D', [62, 69]))}`,
+      () => Q('Which interval sounds like the same note, only higher?', ['Octave', '5th', '3rd'], 'Octave notes share a name: they blend into one.')],
+    ['In the lesson', () => `<p>Hear the two notes, think of the songs, pick one. A wrong answer plays the notes again so you learn the sound.</p>`],
+  ],
+  u1d: [
+    ['What a chord is', () => `<p>A <b>chord</b> is three or more notes played together. The basic one is a <b>triad</b>: a bottom note called the <b>root</b>, a 3rd above it, and a 5th above it.</p>
+      ${lnKeys([60, 64, 67], null)}${lnPlays(lnPlay('Together', [60, 64, 67], 'chord'), lnPlay('One by one', [60, 64, 67]))}`,
+      () => Q('What do we call the bottom note a chord is built on?', ['The root', 'The 5th', 'The key'], 'The root gives the chord its name.')],
+    ['The major recipe', () => `<p>A <b>major</b> chord is: root, then <b>4 half steps</b> up, then <b>3 more</b>. On white keys it often looks like: play one, skip one, play one, skip one, play one.</p>
+      ${lnKeys([65, 69, 72], null, 65, 77)}${lnPlays(lnPlay(`${N(5)} major`, [65, 69, 72], 'chord'), lnPlay(`${N(7)} major`, [67, 71, 74], 'chord'))}`,
+      () => Q(`Which notes make ${N(7)} major?`, [`${N(7)} ${N(11)} ${N(2)}`, `${N(7)} ${N(9)} ${N(11)}`, `${N(7)} ${N(10)} ${N(2)}`], `${N(7)} + 4 half steps = ${N(11)}, + 3 more = ${N(2)}.`)],
+    ['Sometimes a black key', () => `<p>${N(2)} to ${N(5)} is only 3 half steps, so ${N(2)} major uses the black key: ${SP(1)} ${SP(3, 1)} ${SP(5)}. Same for ${N(4)}, ${N(9)} and ${N(11)} major.</p>
+      ${lnKeys([62, 66, 69], [SP(1), SP(3, 1), SP(5)])}${lnPlays(lnPlay(`${N(2)} major`, [62, 66, 69], 'chord'), lnPlay(`${N(9)} major`, [57, 61, 64], 'chord'))}`,
+      () => Q(`Which note is in ${N(9)} major?`, [SP(0, 1), N(0), N(11)], `${N(9)} major is ${SP(5)} ${SP(0, 1)} ${SP(2)}.`)],
+    ['In the lesson', () => `<p>A chord name appears. Hold all three notes together. Any octave and any order count.</p><p class="small muted">On the screen: tap the three keys, then Check.</p>`],
+  ],
+  // ======== UNIT 2 ========
+  tbar: [
+    ['Bars', () => `<p>Beats are grouped into <b>bars</b> (also called measures), split by <b>bar lines</b>. The count starts again at 1 in every bar.</p>
+      ${lnRhy(['q@1', 'q@2', 'q@3', 'q@4', '|', 'q@1', 'q@2', 'h@3 4', '|'])}`,
+      () => Q('What does a bar line do?', ['Splits the music into equal groups of beats', 'Tells you to stop', 'Marks the loudest note'], 'Every bar holds the same number of beats.')],
+    ['The time signature', () => `<p>The two numbers at the start are the <b>time signature</b>. The <b>top</b> number says how many beats are in each bar. The <b>bottom</b> number says which note gets one beat: 4 means a quarter note.</p>
+      ${lnRhy(['q@1', 'q@2', 'q@3', '|', 'h@1 2', 'q@3', '|'], '3/4')}`,
+      () => Q('In 3/4, how many beats are in each bar?', ['3', '4', '2'], 'The top number: 3 beats per bar.')],
+    ['The common ones', () => `${lnTable([['4/4', 'Most music. Also written C, “common time”'], ['3/4', 'Waltz: ONE two three'], ['2/4', 'March: ONE two']])}
+      <p>The first beat of each bar is the strongest. Listen for it:</p>${lnPlays(lnBeat('4/4', ['q','q','q','q','|','q','q','q','q'], {accent: true}), lnBeat('3/4 waltz', ['q','q','q','|','q','q','q','|','q','q','q'], {accent: true, bpm: 120}))}`,
+      () => Q('Which time signature is a waltz?', ['3/4', '4/4', '2/4'], 'A waltz counts ONE two three.')],
+    ['Filling the bar', () => `<p>Each bar adds up to the top number. In 4/4 that could be four quarters, a half and two quarters, or one whole note.</p>
+      ${lnRhy(['h@1 2', 'q@3', 'q@4', '|', 'w@1 2 3 4', '|', 'q@1', 'q@2', 'q@3', 'q@4'], '4/4')}`,
+      () => Q('In 4/4, a bar has a half note and one quarter. What’s missing?', ['One more beat', 'Two more beats', 'Nothing, it’s full'], 'Half (2) + quarter (1) = 3. One beat to go.')],
+  ],
+  u2a: [
+    ['Major and minor', () => `<p>Move the middle note of a major chord <b>down one half step</b> and it becomes <b>minor</b>.</p>
+      ${lnKeys([60, 63, 67], [SP(0), SP(2, -1), SP(4)])}${lnPlays(lnPlay(`${N(0)} major`, [60, 64, 67], 'chord'), lnPlay(`${N(0)} minor`, [60, 63, 67], 'chord'))}`,
+      () => Q('To turn a major chord into a minor one, you…', ['Lower the middle note a half step', 'Lower the root a half step', 'Raise the top note a half step'], 'Only the 3rd (middle note) moves.')],
+    ['How they sound', () => `<p>Major usually sounds <b>bright</b>, minor sounds <b>darker</b> or a bit sad. Play a few pairs and listen for the mood.</p>
+      ${lnPlays(lnPlay(`${N(7)} major`, [55, 59, 62], 'chord'), lnPlay(`${N(7)} minor`, [55, 58, 62], 'chord'), lnPlay(`${N(9)} major`, [57, 61, 64], 'chord'), lnPlay(`${N(9)} minor`, [57, 60, 64], 'chord'))}`],
+    ['Listen to the middle note', () => `<p>When the chord plays note by note, focus on the <b>middle</b> one. If the first two notes sound like the start of a happy tune, it’s major. If they sound like a sigh, it’s minor.</p>
+      ${lnPlays(lnPlay('Major, slowly', [60, 64, 67]), lnPlay('Minor, slowly', [60, 63, 67]))}<p>In the lesson a chord plays together, then note by note. Pick Major or Minor.</p>`,
+      () => Q('Which usually sounds darker?', ['Minor', 'Major'], 'Minor has the smaller 3rd at the bottom: 3 half steps instead of 4.')],
+  ],
+  u2b: [
+    ['The minor recipe', () => `<p>Minor is the major chord with its middle note one half step lower: root, <b>3 half steps</b>, then <b>4 more</b>.</p>
+      <p>${N(2)}, ${N(4)} and ${N(9)} minor are all white keys: ${N(9)} ${N(0)} ${N(4)}.</p>${lnKeys([57, 60, 64], null, 57, 69)}
+      ${lnPlays(lnPlay(`${N(9)} minor`, [57, 60, 64], 'chord'), lnPlay(`${N(2)} minor`, [62, 65, 69], 'chord'))}`,
+      () => Q(`Which notes make ${N(4)} minor?`, [`${N(4)} ${N(7)} ${N(11)}`, `${N(4)} ${SP(4, 1)} ${N(11)}`, `${N(4)} ${N(7)} ${N(0)}`], `${N(4)} + 3 = ${N(7)}, + 4 = ${N(11)}.`)],
+    ['Every white key', () => `${lnTable([[`${N(0)} major · minor`, `${SPL([0,2,4]).join(' ')} · ${SPL([0,[2,-1],4]).join(' ')}`], [`${N(2)} major · minor`, `${SPL([1,[3,1],5]).join(' ')} · ${SPL([1,3,5]).join(' ')}`], [`${N(4)} major · minor`, `${SPL([2,[4,1],6]).join(' ')} · ${SPL([2,4,6]).join(' ')}`], [`${N(5)} major · minor`, `${SPL([3,5,0]).join(' ')} · ${SPL([3,[5,-1],0]).join(' ')}`], [`${N(7)} major · minor`, `${SPL([4,6,1]).join(' ')} · ${SPL([4,[6,-1],1]).join(' ')}`], [`${N(9)} major · minor`, `${SPL([5,[0,1],2]).join(' ')} · ${SPL([5,0,2]).join(' ')}`]])}
+      <p class="small muted">Spot the pattern: the major and minor chords on one root differ in a single note.</p>`,
+      () => Q(`${N(7)} minor has a…`, [SP(6, -1), N(11), SP(5, 1)], `${N(7)} minor = ${SPL([4,[6,-1],1]).join(' ')}: the ${N(11)} drops to ${SP(6, -1)}.`)],
+  ],
+  tacc: [
+    ['Sharp ♯', () => `<p>A <b>sharp</b> raises a note by a half step: the very next key to the right. ${SP(3, 1)} is the black key just right of ${N(5)}.</p>
+      ${lnKeys([65, 66], [N(5), SP(3, 1)], 60, 72, false)}${lnStaff([65, [65, '♯']])}`,
+      () => Q('A sharp makes a note…', ['One half step higher', 'One half step lower', 'Twice as long'], 'Sharp = up a half step.')],
+    ['Flat ♭', () => `<p>A <b>flat</b> lowers a note by a half step: the next key to the left. ${SP(6, -1)} is the black key just left of ${N(11)}.</p>
+      ${lnKeys([71, 70], [N(11), SP(6, -1)], 60, 72, false)}${lnStaff([71, [71, '♭']])}`,
+      () => Q(`Which key is ${SP(2, -1)}?`, [`The black key just left of ${N(4)}`, `The black key just right of ${N(4)}`, `The white key ${N(5)}`], 'Flat = down a half step.')],
+    ['Natural ♮', () => `<p>A <b>natural</b> cancels a sharp or flat: play the plain white key again.</p>${lnStaff([[65, '♯'], [65, '♮']])}${lnPlays(lnPlay('Hear it', [66, 65]))}`,
+      () => Q('What does ♮ do?', ['Cancels a sharp or flat', 'Raises the note', 'Makes it louder'], 'Natural = back to the plain note.')],
+    ['How long they last', () => `<p>A sharp, flat or natural written next to a note is called an <b>accidental</b>. It lasts until the <b>end of that bar</b>, for every later note on the same line or space. The bar line cancels it.</p>
+      <p class="small muted">The sharps or flats of a <b>key signature</b> are different: they last for the whole piece.</p>`,
+      () => Q(`${SP(3, 1)} appears early in a bar. Another ${N(5)} on the same line comes later in that bar, with no sign. You play…`, [SP(3, 1), N(5), 'Either'], 'An accidental lasts to the end of the bar.')],
+    ['Black keys have two names', () => `<p>The black key between ${N(0)} and ${N(2)} is both ${SP(0, 1)} (${N(0)} raised) and ${SP(1, -1)} (${N(2)} lowered). Which name you see depends on the music around it.</p>
+      ${lnKb(60, 72, {61: 'target'}, {61: SP(0, 1)})}<p class="small muted">Sometimes a sharp or flat even lands on a white key: ${SP(2, 1)} is ${N(5)}, ${SP(0, -1)} is ${N(11)}.</p>`,
+      () => Q(`${SP(5, 1)} is the same key as…`, [SP(6, -1), SP(5, -1), SP(4, 1)], `The black key between ${N(9)} and ${N(11)}.`)],
+  ],
+  u2c: [
+    ['Half steps and whole steps', () => `<p>A <b>half step</b> is one key to the very next key, black or white. A <b>whole step</b> is two half steps: skip one key.</p>
+      <p>Between ${N(4)}-${N(5)} and ${N(11)}-${N(0)} there’s no black key, so those white keys are only a half step apart.</p>
+      ${lnKb(60, 72, {64: 'target', 65: 'target', 71: 'root', 72: 'root'}, {64: N(4), 65: N(5), 71: N(11), 72: N(0)})}`,
+      () => Q(`${N(4)} to ${N(5)} is a…`, ['Half step', 'Whole step', 'Skip'], 'There’s no black key between them.')],
+    ['What a scale is', () => `<p>A <b>scale</b> is a ladder of notes from one note up to the same note an octave higher. A <b>major scale</b> always climbs with the same pattern:</p>
+      <p style="text-align:center;font-weight:700;letter-spacing:.04em">whole · whole · half · whole · whole · whole · half</p>
+      <p>Start on ${N(0)} and the pattern lands on white keys only.</p>${lnKeys(C_MAJ, null)}${lnPlays(lnPlay(`${N(0)} major scale`, C_MAJ))}`,
+      () => Q('Where are the half steps in a major scale?', ['Between notes 3-4 and 7-8', 'Between notes 1-2 and 5-6', 'There are none'], 'W W H W W W H: the half steps come after the 3rd and the 7th note.')],
+    ['Start somewhere else', () => `<p>Start the same pattern on ${N(7)} and one note has to be a black key: ${SP(3, 1)} instead of ${N(5)}. Otherwise the last step wouldn’t be a half step.</p>
+      ${lnKeys(G_MAJ, SPL([4,5,6,0,1,2,[3,1],4]), 67, 79)}${lnPlays(lnPlay(`${N(7)} major scale`, G_MAJ))}
+      <p>On ${N(2)} you need two: ${SP(3, 1)} and ${SP(0, 1)}.</p>${lnPlays(lnPlay(`${N(2)} major scale`, D_MAJ))}`,
+      () => Q(`Which black key does ${N(7)} major use?`, [SP(3, 1), SP(0, 1), SP(6, -1)], `${N(7)} ${N(9)} ${N(11)} ${N(0)} ${N(2)} ${N(4)} ${SP(3, 1)} ${N(7)}.`)],
+    ['So what is a key?', () => `<p>A piece “in ${N(7)} major” uses the notes of the ${N(7)} major scale. So every ${N(5)} in it is played as ${SP(3, 1)}.</p>
+      <p>Instead of writing ♯ in front of every ${N(5)}, music writes it <b>once</b>, at the start of each line. That’s the <b>key signature</b>.</p>${lnSig(1)}<p class="small muted">One sharp, on the ${N(5)} line: every ${N(5)} becomes ${SP(3, 1)}. That’s ${N(7)} major.</p>`,
+      () => Q('A key signature tells you…', ['Which notes are always sharp or flat', 'How fast to play', 'How many beats are in a bar'], 'It saves writing the same sharps or flats again and again.')],
+    ['Flats work the same way', () => `<p>Start the pattern on ${N(5)} and you need a <b>flat</b>: ${SP(6, -1)}, the black key just below ${N(11)}.</p>
+      ${lnKeys(F_MAJ, SPL([3,4,5,[6,-1],0,1,2,3]), 65, 77)}${lnPlays(lnPlay(`${N(5)} major scale`, F_MAJ))}
+      ${lnSig(-1)}<p class="small muted">One flat = ${N(5)} major.</p>`,
+      () => Q('One flat in the key signature means…', [`${N(5)} major`, `${N(7)} major`, `${SP(6, -1)} major`], `${N(5)} major needs ${SP(6, -1)}.`)],
+    ['The ones in this lesson', () => `<p>For now you only need these five. Look at what’s at the start of the staff and count:</p>
+      ${lnTable([['Nothing', `${N(0)} major`], ['1 sharp', `${N(7)} major`], ['2 sharps', `${N(2)} major`], ['1 flat', `${N(5)} major`], ['2 flats', `${SP(6, -1)} major`]])}
+      ${lnSig(2)}<p class="small muted">You can open this page again from the lesson with 📚.</p>`,
+      () => Q('Which key is this?', [`${N(2)} major`, `${N(7)} major`, `${SP(6, -1)} major`], `Two sharps (${SP(3, 1)} ${SP(0, 1)}) = ${N(2)} major.`, lnSig(2))],
+  ],
+  u2d: [
+    ['Above and below the staff', () => `<p>Notes too high or too low for the five lines get short extra lines of their own: <b>ledger lines</b>. Keep counting line, space, line, just as on the staff.</p>
+      ${lnStaff([57, 59, 60, 62])}<p class="small muted">Below: middle ${N(0)} has one ledger line. ${N(9)} has two.</p>`,
+      () => Q('What are ledger lines?', ['Short extra lines above or below the staff', 'Bar lines', 'Lines that join notes'], 'They extend the staff for high and low notes.')],
+    ['Going up', () => `<p>Above the top line (${N(5)}) comes ${N(7)} in the space just above, then ${N(9)} on the first ledger line, then ${N(11)}, then high ${N(0)} on the second.</p>${lnStaff([77, 79, 81, 83, 84])}`,
+      () => Q('Which note is this?', [N(9), N(7), N(0)], `One ledger line above the treble staff: ${N(9)}.`, lnStaff([81], 'treble', false))],
+  ],
+  // ======== UNIT 3 ========
+  u3a: [
+    ['The bass staff', () => `<p>Low notes, mostly for your left hand, use the <b>bass clef</b> 𝄢. Its two dots sit around the ${N(5)} line.</p>
+      <p>The <b>lines</b>, from the bottom: ${[43,47,50,53,57].map(N).join(' ')}. <i>Good Boys Do Fine Always.</i></p>${lnStaff([43, 47, 50, 53, 57], 'bass')}
+      <p>The <b>spaces</b>: ${[45,48,52,55].map(N).join(' ')}. <i>All Cows Eat Grass.</i></p>${lnStaff([45, 48, 52, 55], 'bass')}`,
+      () => Q('Bottom line of the bass staff?', [N(7), N(4), N(9)], `Good Boys Do Fine Always: ${N(7)}.`, lnStaff([43], 'bass', false))],
+    ['Middle C again', () => `<p>Middle ${N(0)} sits on one ledger line <b>above</b> the bass staff, the same note as one ledger line below the treble staff. The two staves meet there.</p>${lnStaff([55, 57, 59, 60], 'bass')}`,
+      () => Q(`Where is middle ${N(0)} on the bass staff?`, ['One ledger line above', 'On the top line', 'One ledger line below'], 'Just above the bass staff, just below the treble staff.')],
+    ['Landmarks in the bass', () => `<p>Useful landmarks: the <b>${N(5)} line</b> between the clef’s dots, <b>${N(0)}</b> in the 2nd space, and the <b>top line ${N(9)}</b>.</p>${lnStaff([48, 53, 57], 'bass')}`,
+      () => Q('The bass clef’s two dots sit around the line of…', [N(5), N(0), N(7)], `That’s why it’s also called the ${N(5)} clef.`)],
+  ],
+  tgrand: [
+    ['The grand staff', () => `<p>Piano music uses <b>two staves</b> joined by a brace: treble on top, usually for the right hand, bass below, usually for the left hand.</p>
+      ${lnGrand([64, 67, 72], [48, 43, 36])}`,
+      () => Q('Which hand usually plays the bass staff?', ['Left hand', 'Right hand', 'Both hands together'], 'Bass = low = left hand, most of the time.')],
+    ['Reading both', () => `<p>Notes lined up one above the other are <b>played together</b>. Read from left to right, both staves at once, like two lines of a duet.</p>
+      <p>Start slowly with each hand alone, then put them together.</p>`,
+      () => Q('A treble note and a bass note are lined up. You…', ['Play them at the same time', 'Play the top one first', 'Play the bottom one first'], 'Lined up = together.')],
+    ['Where they meet', () => `<p>Middle ${N(0)} can be written on either staff: one ledger line below the treble, or one above the bass. Same key.</p>${lnGrand([60], [60])}`,
+      () => Q(`Middle ${N(0)} in the treble staff sits…`, ['One ledger line below', 'On the bottom line', 'One ledger line above'], 'It hangs just below the treble staff.')],
+  ],
+  u3b: [
+    ['2nds and 4ths', () => `<p>Two new sounds to hear. Hum along with each song’s first two notes.</p>
+      ${lnPlays(lnPlay('A 2nd · Happy Birthday', [60, 62]), lnPlay('A 4th · Here Comes the Bride', [60, 65]))}
+      <p class="small muted">2nd = a step, like walking. 4th = a strong “here we go” leap.</p>`,
+      () => Q('Which song starts with a 4th?', ['Here Comes the Bride', 'Happy Birthday', 'Twinkle Twinkle'], '“Here comes” jumps up a 4th.')],
+    ['Compare them all', () => `<p>Now there are five sizes. Play them from small to big:</p>
+      ${lnPlays(lnPlay('2nd', [60, 62]), lnPlay('3rd', [60, 64]), lnPlay('4th', [60, 65]), lnPlay('5th', [60, 67]), lnPlay('Octave', [60, 72]))}
+      <p class="small muted">The 4th and 5th are easy to mix up. The 4th feels like it wants to go on; the 5th feels open and settled.</p>`,
+      () => Q('Which is the smallest?', ['2nd', '3rd', '4th'], 'A 2nd is the next note: a step.')],
+  ],
+  trest: [
+    ['Silence counts too', () => `<p>A <b>rest</b> is a counted silence. Every note length has a matching rest.</p>${lnRhy(['r1', 'r2', 'r4', 'r8'])}
+      ${lnTable([['Whole rest: hangs below a line', '4 beats'], ['Half rest: sits on a line', '2 beats'], ['Quarter rest: a squiggle', '1 beat'], ['Eighth rest: a 7 with a dot', '½ beat']])}`,
+      () => Q('A rest means…', ['Silence for a counted time', 'Rest your hands whenever you like', 'Play softly'], 'Rests are counted, just like notes.')],
+    ['Hats and holes', () => `<p>Whole and half rests look alike. The <b>half rest</b> sits on top of the line like a hat. The <b>whole rest</b> is heavier, so it hangs down like a hole.</p>${lnRhy(['r1', '|', 'r2', 'r2'])}`,
+      () => Q('Which rest hangs below the line?', ['Whole rest', 'Half rest', 'Quarter rest'], 'Heavy whole rest = hangs down.')],
+    ['Counting rests', () => `<p>Count rests out loud too, just don’t play.</p>${lnRhy(['q@1', 'r4@2', 'q@3', 'r4@4', '|', 'h@1 2', 'r2@3 4'], '4/4')}${lnPlays(lnBeat('Hear it', ['q', 'r4', 'q', 'r4', 'h', 'r2']))}`,
+      () => Q('Quarter note + quarter rest + half note = how many beats?', ['4', '3', '2'], '1 + 1 + 2 = 4.')],
+    ['A whole bar of silence', () => `<p>A whole rest alone in a bar means “silent for the <b>whole bar</b>”, whatever the time signature.</p>${lnRhy(['q@1', 'q@2', 'q@3', '|', 'r1@1 2 3', '|'], '3/4')}`,
+      () => Q('In 3/4, a whole rest alone in a bar lasts…', ['The whole bar: 3 beats', '4 beats', '1 beat'], 'A whole rest fills any empty bar.')],
+  ],
+  u3c: [
+    ['Major and minor intervals', () => `<p>Make a major interval one half step smaller and it becomes <b>minor</b>.</p>
+      ${lnTable([['Minor 2nd', '1 half step'], ['Major 2nd', '2'], ['Minor 3rd', '3'], ['Major 3rd', '4'], ['Perfect 4th', '5'], ['Perfect 5th', '7'], ['Octave', '12']])}
+      ${lnPlays(lnPlay('Minor 3rd', [60, 63]), lnPlay('Major 3rd', [60, 64]), lnPlay('Minor 2nd', [60, 61]))}`,
+      () => Q('How many half steps in a minor 3rd?', ['3', '4', '2'], 'One less than a major 3rd.')],
+    ['Counting on the keys', () => `<p>Count every key, black or white, starting from the next one:</p>${lnKeys([60, 61, 62, 63], [N(0), '1', '2', '3'])}
+      <p>A minor 3rd above ${N(0)} lands on ${SP(2, -1)}. Above ${N(9)} it’s ${N(0)}, all white.</p>`,
+      () => Q(`Minor 3rd above ${N(2)}?`, [N(5), SP(3, 1), N(4)], `${N(2)} → ${SP(2, -1)} → ${N(4)} → ${N(5)}: 3 half steps.`)],
+    ['In the lesson', () => `<p>Play the interval above the note shown. “Minor” means one half step smaller than major.</p>`],
+  ],
+  u3d: [
+    ['Chords on any root', () => `<p>The recipes work from every key, black ones too:</p>${lnTable([['Major', 'root + 4 + 3 half steps'], ['Minor', 'root + 3 + 4 half steps']])}
+      ${lnKeys([63, 67, 70], [SP(2,-1), SP(4), SP(6,-1)])}${lnPlays(lnPlay(`${SP(2,-1)} major`, [63, 67, 70], 'chord'), lnPlay(`${SP(3,1)} minor`, [66, 69, 73], 'chord'))}`,
+      () => Q(`${SP(6, -1)} major is…`, [`${SPL([[6,-1],3,5]).join(' ')}`, `${SPL([[6,-1],[2,-1],5]).join(' ')}`, `${SPL([[6,-1],2,5]).join(' ')}`], `${SP(6,-1)} + 4 = ${N(2)}, + 3 = ${N(5)}.`)],
+    ['Every other letter', () => `<p>A triad always uses <b>every other letter</b>: ${N(0)}-${N(4)}-${N(7)}, ${N(5)}-${N(9)}-${N(0)}. That’s why ${SP(2, -1)} major is spelled ${SPL([[2,-1],4,[6,-1]]).join(' ')}, not with ${SP(5, 1)}.</p>
+      ${lnTable([[`${SP(3,1)} major`, SPL([[3,1],[5,1],[0,1]]).join(' ')], [`${SP(1,-1)} major`, SPL([[1,-1],3,[5,-1]]).join(' ')], [`${SP(0,1)} minor`, SPL([[0,1],2,[4,1]]).join(' ')], [`${SP(4,1)} minor`, SPL([[4,1],6,[1,1]]).join(' ')]])}`,
+      () => Q(`Which letters does any ${N(4)} chord use?`, [`${N(4)} ${N(7)} ${N(11)}`, `${N(4)} ${N(5)} ${N(9)}`, `${N(4)} ${N(9)} ${N(0)}`], 'Every other letter from the root.')],
+  ],
+  // ======== UNIT 4 ========
+  u4a: [
+    ['Diminished chords', () => `<p>Stack two minor 3rds (3 + 3 half steps) and you get a <b>diminished</b> chord. It sounds tense and unsettled, like suspense in a film.</p>
+      ${lnKeys([59, 62, 65], null, 59, 71)}${lnPlays(lnPlay(`${N(11)} diminished`, [59, 62, 65], 'chord'))}`,
+      () => Q('A diminished chord is…', ['3 + 3 half steps', '4 + 3', '4 + 4'], 'Two minor 3rds.')],
+    ['Hear the three', () => `<p>Compare all three on ${N(0)}. Diminished is minor with the top note lowered too.</p>
+      ${lnPlays(lnPlay('Major', [60, 64, 67], 'chord'), lnPlay('Minor', [60, 63, 67], 'chord'), lnPlay('Diminished', [60, 63, 66], 'chord'))}
+      <p class="small muted">Major = bright, minor = sad, diminished = tense, “something’s wrong”.</p>`,
+      () => Q('Which sounds the most tense?', ['Diminished', 'Minor', 'Major'], 'Its 5th is squeezed down: a tritone.')],
+  ],
+  u4b: [
+    ['Low ledger lines', () => `<p>The bass staff has ledger lines too. Below the bottom line ${N(7)}: ${N(5)} in the space, ${N(4)} on the first ledger line, then ${N(2)}, then low ${N(0)} on the second.</p>${lnStaff([43, 41, 40, 38, 36], 'bass')}`,
+      () => Q('Which note is this?', [N(4), N(5), N(2)], `One ledger line below the bass staff: ${N(4)}.`, lnStaff([40], 'bass', false))],
+    ['High in the bass', () => `<p>Above the top line ${N(9)}: ${N(11)}, then middle ${N(0)} on the first ledger line, then ${N(2)} and ${N(4)}.</p>${lnStaff([57, 59, 60, 62, 64], 'bass')}`,
+      () => Q('Which note is this?', [N(2), N(0), N(11)], `Just above middle ${N(0)}’s ledger line: ${N(2)}.`, lnStaff([62], 'bass', false))],
+  ],
+  u4c: [
+    ['A trick for sharps', () => `<p>Sharps are always added in the same order: ${SPL([[3,1],[0,1],[4,1],[1,1],[5,1],[2,1],[6,1]]).join(' ')}.</p>
+      <p>To name the key: go <b>one half step up from the last sharp</b>. Last sharp ${SP(0,1)} → ${N(2)} major.</p>${lnSig(3)}<p class="small muted">Three sharps: the last is ${SP(4,1)}, one half step up is ${N(9)}. ${N(9)} major.</p>`,
+      () => Q('Four sharps: the last one is…', [SP(1, 1), SP(4, 1), SP(5, 1)], `${SPL([[3,1],[0,1],[4,1],[1,1]]).join(' ')}: last is ${SP(1,1)}, so the key is ${N(4)} major.`)],
+    ['A trick for flats', () => `<p>Flats come in the opposite order: ${SPL([[6,-1],[2,-1],[5,-1],[1,-1],[4,-1],[0,-1],[3,-1]]).join(' ')}.</p>
+      <p>To name the key: it’s the <b>second-to-last flat</b>. One flat is the odd one: just remember ${N(5)} major.</p>${lnSig(-3)}<p class="small muted">Three flats: ${SPL([[6,-1],[2,-1],[5,-1]]).join(' ')}. The second-to-last is ${SP(2,-1)}: ${SP(2,-1)} major.</p>`,
+      () => Q('Four flats is which key?', [`${SP(5, -1)} major`, `${SP(1, -1)} major`, `${SP(2, -1)} major`], `${SPL([[6,-1],[2,-1],[5,-1],[1,-1]]).join(' ')}: second-to-last is ${SP(5,-1)}.`)],
+    ['Up to four', () => `${lnTable([['1 ♯', `${N(7)} major`], ['2 ♯', `${N(2)} major`], ['3 ♯', `${N(9)} major`], ['4 ♯', `${N(4)} major`], ['1 ♭', `${N(5)} major`], ['2 ♭', `${SP(6,-1)} major`], ['3 ♭', `${SP(2,-1)} major`], ['4 ♭', `${SP(5,-1)} major`]])}`,
+      () => Q('Which key is this?', [`${N(9)} major`, `${N(4)} major`, `${N(2)} major`], 'Three sharps: last is G♯, half step up = A.'.replace('G♯', SP(4, 1)).replace('A.', N(9) + '.'), lnSig(3))],
+  ],
+  tdots: [
+    ['The dot', () => `<p>A <b>dot</b> after a note adds <b>half its length</b>. Dotted half = 2 + 1 = 3 beats. Dotted quarter = 1 + ½ = 1½ beats.</p>
+      ${lnRhy(['h.@1 2 3', 'q@4', '|', 'q.@1 (&)', 'e@&', 'h@3 4'], '4/4')}${lnPlays(lnBeat('Hear it', ['h.', 'q', 'q.', 'e', 'h']))}`,
+      () => Q('A dotted half note lasts…', ['3 beats', '2 beats', '2½ beats'], 'Half (2) + half of that (1) = 3.')],
+    ['Dotted quarter and eighth', () => `<p>A dotted quarter is usually followed by an eighth: <b>long-short</b>. Together they fill 2 beats. Count “1 (and) 2 and”, playing on 1 and the “and” of 2.</p>
+      ${lnRhy(['q.@1 &', 'e@2', 'q.@3 &', 'e@4'])}${lnPlays(lnBeat('Hear it', ['q.', 'e', 'q.', 'e', 'q.', 'e', 'h']))}`,
+      () => Q('Dotted quarter + eighth =', ['2 beats', '1½ beats', '3 beats'], '1½ + ½ = 2.')],
+    ['Ties', () => `<p>A <b>tie</b> is a curve joining two notes of the <b>same pitch</b>. Play the first one and hold it through the second, without playing it again.</p>
+      ${lnRhy(['h@1 2', '~', 'q@3', 'q@4', '|', 'w@1 2 3 4', '~', '|', 'q@1', 'q@2', 'h@3 4'])}${lnPlays(lnBeat('Hear it', ['h', '~', 'q', 'q', 'w', '~', 'q', 'q', 'h']))}`,
+      () => Q('Two tied quarter notes. You…', ['Play once and hold for 2 beats', 'Play the note twice', 'Play them together'], 'A tie adds the lengths together.')],
+    ['Tie or slur?', () => `<p>A tie joins the <b>same</b> note. A curve over <b>different</b> notes is a <b>slur</b>: play them smoothly connected, called <i>legato</i>.</p>`,
+      () => Q(`A curve connects ${N(0)} and ${N(4)}. That’s…`, ['A slur: play them smoothly', `A tie: hold the ${N(0)}`, 'A repeat sign'], 'Different notes = slur.')],
+  ],
+  tdyn: [
+    ['Dynamics', () => `<p><b>Dynamics</b> tell you how loud to play. They’re Italian words, shortened: ${dyn('p')} <i>piano</i> = soft, ${dyn('f')} <i>forte</i> = loud.</p>
+      ${lnPlays(lnPlay('Piano (soft)', [60, 64, 67, 72], 'seq', {vel: [38, 38, 38, 38]}), lnPlay('Forte (loud)', [60, 64, 67, 72], 'seq', {vel: [112, 112, 112, 112]}))}`,
+      () => Q(`What does ${'f'} mean?`, ['Forte: loud', 'Fast', 'Fine: the end'], 'f = forte = loud.')],
+    ['From very soft to very loud', () => `${lnTable([[dyn('pp') + ' pianissimo', 'very soft'], [dyn('p') + ' piano', 'soft'], [dyn('mp') + ' mezzo-piano', 'medium soft'], [dyn('mf') + ' mezzo-forte', 'medium loud'], [dyn('f') + ' forte', 'loud'], [dyn('ff') + ' fortissimo', 'very loud']])}`,
+      () => Q('Which is louder?', ['mf', 'mp', 'p'], 'mezzo-forte is medium loud; mezzo-piano is medium soft.')],
+    ['Getting louder or softer', () => `<p>A <b>crescendo</b> (cresc.) means gradually louder, a <b>diminuendo</b> or decrescendo (dim.) gradually softer. They’re often drawn as hairpins:</p>
+      ${lnSign(hairpin(true), '<span class="small">cresc.</span>', hairpin(false), '<span class="small">dim.</span>')}
+      ${lnPlays(lnPlay('Crescendo', C_MAJ, 'seq', {vel: [30, 42, 54, 66, 78, 90, 102, 116]}), lnPlay('Diminuendo', C_MAJ.slice().reverse(), 'seq', {vel: [116, 102, 90, 78, 66, 54, 42, 30]}))}`,
+      () => Q('An opening hairpin < means…', ['Get gradually louder', 'Get gradually softer', 'Speed up'], 'It opens up: more sound.')],
+    ['Accents and touch', () => `<p>An <b>accent</b> > over or under a note: play that one stronger than the others.</p>${lnRhy(['q>', 'q', 'q', 'q', '|', 'q>', 'q', 'q>', 'q'])}${lnPlays(lnBeat('Hear it', ['q>', 'q', 'q', 'q', 'q>', 'q', 'q>', 'q']))}
+      <p class="small muted">On a piano, loudness comes from how <b>fast</b> the key goes down, not from pressing harder afterwards.</p>`,
+      () => Q('How do you play louder on a piano?', ['Press the key down faster', 'Press harder after the note sounds', 'Hold the key longer'], 'The hammer’s speed sets the volume.')],
+  ],
+  u4d: [
+    ['6ths and minor 2nds', () => `<p>A <b>6th</b> is a wide, warm leap. A <b>minor 2nd</b> is the smallest step there is, the two-note shark music.</p>
+      ${lnPlays(lnPlay('A 6th · My Bonnie', [60, 69]), lnPlay('Minor 2nd · the shark', [64, 65, 64, 65]), lnPlay('Major 2nd', [60, 62]))}`,
+      () => Q('Which song starts with a 6th?', ['My Bonnie', 'Happy Birthday', 'Here Comes the Bride'], '“My Bon-” leaps up a 6th.')],
+    ['5th or 6th?', () => `<p>They’re neighbours, so compare them a few times. The 6th reaches a bit further and sounds sweeter.</p>
+      ${lnPlays(lnPlay('5th', [60, 67]), lnPlay('6th', [60, 69]), lnPlay('Octave', [60, 72]))}`,
+      () => Q('Which interval is the smallest step there is?', ['Minor 2nd', 'Major 2nd', 'Minor 3rd'], 'One half step.')],
+  ],
+  // ======== UNIT 5 ========
+  u5a: [
+    ['Augmented chords', () => `<p>Stack two <b>major</b> 3rds (4 + 4 half steps) and you get an <b>augmented</b> chord. It sounds dreamy, like a question waiting for an answer.</p>
+      ${lnKeys([60, 64, 68], [SP(0), SP(2), SP(4,1)])}${lnPlays(lnPlay('Augmented', [60, 64, 68], 'chord'))}`,
+      () => Q('An augmented chord is…', ['4 + 4 half steps', '3 + 3', '3 + 4'], 'Two major 3rds.')],
+    ['The four triads', () => `${lnTable([['Major', '4 + 3 · bright'], ['Minor', '3 + 4 · sad'], ['Diminished', '3 + 3 · tense'], ['Augmented', '4 + 4 · dreamy']])}
+      ${lnPlays(lnPlay('Major', [60, 64, 67], 'chord'), lnPlay('Minor', [60, 63, 67], 'chord'), lnPlay('Diminished', [60, 63, 66], 'chord'), lnPlay('Augmented', [60, 64, 68], 'chord'))}`,
+      () => Q(`${N(0)} ${N(4)} ${SP(4, 1)} is…`, [`${N(0)} augmented`, `${N(0)} major`, `${N(0)} diminished`], 'The 5th is raised: 4 + 4.')],
+  ],
+  tinv: [
+    ['Same notes, new order', () => `<p>A chord’s notes can be stacked in any order. With the root at the bottom it’s in <b>root position</b>.</p>${lnKeys([60, 64, 67], null)}`,
+      () => Q(`${N(0)} major in root position has which note at the bottom?`, [N(0), N(4), N(7)], 'Root position = root at the bottom.')],
+    ['First inversion', () => `<p>Move the bottom note up an octave: ${N(4)} ${N(7)} ${N(0)}. The 3rd is now at the bottom. That’s the <b>1st inversion</b>.</p>${lnKeys([64, 67, 72], null, 60, 72, false)}${lnPlays(lnPlay('Root position', [60, 64, 67], 'chord'), lnPlay('1st inversion', [64, 67, 72], 'chord'))}`,
+      () => Q(`${N(4)} ${N(7)} ${N(0)} (bottom to top) is…`, [`${N(0)} major, 1st inversion`, `${N(4)} minor`, `${N(0)} major, root position`], 'Same three notes as C major, with E at the bottom.'.replace('C major', N(0) + ' major').replace('E at', N(4) + ' at'))],
+    ['Second inversion', () => `<p>Do it again: ${N(7)} ${N(0)} ${N(4)}. Now the 5th is at the bottom: the <b>2nd inversion</b>.</p>${lnKeys([67, 72, 76], null, 67, 79, false)}${lnPlays(lnPlay('2nd inversion', [67, 72, 76], 'chord'))}`,
+      () => Q(`${N(7)} ${N(0)} ${N(4)} is which chord?`, [`${N(0)} major`, `${N(7)} major`, `${N(4)} minor`], 'Stack it in 3rds to find the root: C E G.'.replace('C E G', `${N(0)} ${N(4)} ${N(7)}`))],
+    ['Why bother?', () => `<p>Inversions let your hand move less. From ${N(0)} major to ${N(5)} major, play ${N(5)} in 2nd inversion (${N(0)} ${N(5)} ${N(9)}): only two fingers move.</p>
+      ${lnPlays(lnPlay('Jumping', [[60, 64, 67], [65, 69, 72], [60, 64, 67]], 'prog'), lnPlay('Smooth', [[60, 64, 67], [60, 65, 69], [60, 64, 67]], 'prog'))}`,
+      () => Q('To name an inverted chord, find…', ['The root: where the stacked 3rds start', 'The bottom note', 'The top note'], 'Rearrange the notes into 3rds; the bottom of that stack is the root.')],
+  ],
+  u5c: [
+    ['Every interval', () => `<p>Here’s the full set, counted in half steps from the bottom note:</p>
+      ${lnTable(INTERVALS.slice(1).map((n, i) => [n[0].toUpperCase() + n.slice(1), i + 1]))}`,
+      () => Q('How many half steps in a minor 6th?', ['8', '9', '7'], 'One less than a major 6th (9).')],
+    ['Perfect, major, minor', () => `<p>4ths, 5ths and octaves are called <b>perfect</b>: they have one normal size. 2nds, 3rds, 6ths and 7ths come in two sizes, <b>major</b> and <b>minor</b>. The <b>tritone</b> (6 half steps) sits exactly halfway through the octave.</p>
+      ${lnPlays(lnPlay('Tritone', [60, 66]), lnPlay('Minor 6th', [60, 68]), lnPlay('Minor 7th', [60, 70]), lnPlay('Major 7th', [60, 71]))}`,
+      () => Q('Which interval is “perfect”?', ['5th', '3rd', '6th'], 'Unison, 4th, 5th and octave are perfect.')],
+  ],
+  ttempo: [
+    ['How fast', () => `<p><b>Tempo</b> is the speed of the beat, in <b>beats per minute</b> (BPM). Music often gives it as an Italian word, sometimes with a number like ♩ = 90.</p>
+      ${lnPlays(lnBeat('60 BPM', ['q','q','q','q'], {bpm: 60}), lnBeat('120 BPM', ['q','q','q','q','q','q','q','q'], {bpm: 120}))}`,
+      () => Q('What does BPM measure?', ['Beats per minute: the speed', 'How loud it is', 'Bars per melody'], '60 BPM = one beat per second.')],
+    ['The words', () => `${lnTable([['Largo', 'very slow · ~50'], ['Adagio', 'slow · ~70'], ['Andante', 'walking pace · ~90'], ['Moderato', 'moderate · ~110'], ['Allegro', 'fast, lively · ~130'], ['Presto', 'very fast · ~180']])}
+      ${lnPlays(lnBeat('Adagio', ['q','q','q','q'], {bpm: 70}), lnBeat('Andante', ['q','q','q','q'], {bpm: 90}), lnBeat('Allegro', ['q','q','q','q','q','q'], {bpm: 132}))}`,
+      () => Q('Andante means…', ['At a walking pace', 'Very fast', 'Very slow'], 'From “andare”, to walk.')],
+    ['Changing speed', () => `<p><b>rit.</b> (ritardando) or <b>rall.</b> = gradually slower. <b>accel.</b> (accelerando) = gradually faster. <b>a tempo</b> = back to the original speed.</p>
+      ${lnSign(fermata(), '<span class="small">A <b>fermata</b>: hold this note longer than written.</span>')}`,
+      () => Q('What does rit. mean?', ['Gradually slower', 'Gradually faster', 'Repeat'], 'Ritardando: slowing down, often at the end.')],
+    ['Use the metronome', () => `<p>The metronome on the Today page keeps the beat for you. Learn a hard passage <b>slowly first</b>, then speed up a few BPM at a time.</p>`,
+      () => Q('Learning a hard passage, you should…', ['Play it slowly first, then speed up', 'Play it at full speed straight away', 'Skip it'], 'Slow and right beats fast and wrong.')],
+  ],
+  u5d: [
+    ['Both clefs', () => `<p>Now notes come on either staff. Look at the <b>clef</b> first: 𝄞 or 𝄢. Then read the note.</p>${lnStaff([64, 67, 71], 'treble')}${lnStaff([43, 47, 50], 'bass')}<p class="small muted">The same spot means a different note on each staff.</p>`,
+      () => Q('The bottom line is…', [`${N(4)} in treble, ${N(7)} in bass`, `${N(7)} in both`, `${N(4)} in both`], 'Every Good Boy… / Good Boys Do…')],
+    ['A shortcut', () => `<p>A bass note sits <b>two letters higher</b> than the treble note in the same spot (plus two octaves lower): treble bottom line ${N(4)} → bass ${N(7)}; treble top line ${N(5)} → bass ${N(9)}.</p>`,
+      () => Q('Treble 2nd line is G. What’s the bass 2nd line?'.replace('G.', N(7) + '.'), [N(11), N(9), N(2)], `${N(7)} + two letters = ${N(11)}.`)],
+  ],
+  // ======== UNIT 6 ========
+  u6a: [
+    ['All the keys', () => `<p>Each new sharp key is a <b>5th higher</b> than the last, and adds one sharp. Each flat key is a <b>5th lower</b>, and adds one flat. Laid out in a circle:</p>${circleSVG()}`,
+      () => Q(`The key a 5th above ${N(2)} major has…`, ['3 sharps', '1 sharp', '2 flats'], `${N(9)} major: one more sharp than ${N(2)}.`)],
+    ['Reading the circle', () => `<p>Clockwise from ${N(0)} at the top: one more sharp each step. Anticlockwise: one more flat. At the bottom the two sides meet: ${SP(3, 1)} major (6 sharps) and ${SP(4, -1)} major (6 flats) are the same keys on the piano.</p>
+      <p class="small muted">The tricks still work: sharps, a half step above the last one. Flats, the second-to-last one.</p>`,
+      () => Q('Five flats is which key?', [`${SP(1, -1)} major`, `${SP(5, -1)} major`, `${SP(4, -1)} major`], `${SPL([[6,-1],[2,-1],[5,-1],[1,-1],[4,-1]]).join(' ')}: second-to-last is ${SP(1,-1)}.`)],
+  ],
+  tfing: [
+    ['Five fingers, eight notes', () => `<p>A scale has 8 notes but your hand has 5 fingers, so the <b>thumb passes under</b> to keep going without a jump.</p>`,
+      () => Q('How does the right hand go on after finger 3 in a scale?', ['The thumb passes under', 'Jump the whole hand', 'Switch to the other hand'], 'The thumb tucks under the hand to the next key.')],
+    ['C major, right hand', () => `<p>Going up: <b>1 2 3</b>, thumb under, <b>1 2 3 4 5</b>.</p>${lnKeys(C_MAJ, ['1','2','3','1','2','3','4','5'])}${lnPlays(lnPlay('Hear it', C_MAJ))}`,
+      () => Q(`Right hand ${N(0)} scale: which finger plays ${N(5)}?`, ['1, the thumb', '4', '3'], `After ${N(4)} (3), the thumb passes under to ${N(5)}.`)],
+    ['C major, left hand', () => `<p>Going up: <b>5 4 3 2 1</b>, then finger 3 crosses over the thumb: <b>3 2 1</b>.</p>${lnKeys(scaleOf(48), ['5','4','3','2','1','3','2','1'], 48, 60)}`,
+      () => Q(`Left hand going up: after the thumb on ${N(7)}, finger 3 crosses over to…`, [N(9), N(11), N(5)], 'Then 2 on B and 1 on C.'.replace('B', N(11)).replace('C.', N(0) + '.'))],
+    ['Coming down', () => `<p>Just reverse it. Right hand: 5 4 3 2 1, then 3 crosses over the thumb. Left hand: 1 2 3, thumb under, 1 2 3 4 5.</p>
+      <p class="small muted">Keep the wrist level and the thumb close to the keys so the crossing is smooth, not a bump.</p>`,
+      () => Q(`Right hand coming down: after the thumb on ${N(5)}, which finger plays ${N(4)}?`, ['3', '2', '4'], 'Finger 3 crosses over the thumb.')],
+    ['Same pattern elsewhere', () => `<p>${N(7)}, ${N(2)}, ${N(9)} and ${N(4)} major use the <b>same fingering as ${N(0)}</b>. ${N(5)} major is different in the right hand: 1 2 3 4, thumb under, 1 2 3 4 (finger 4 on ${SP(6, -1)}).</p>`,
+      () => Q(`Which scales share ${N(0)} major’s fingering?`, [`${N(7)}, ${N(2)}, ${N(9)} and ${N(4)}`, `${N(5)} and ${SP(6, -1)}`, 'None of them'], 'Keys with sharps up to four use the same pattern.')],
+  ],
+  u6b: [
+    ['The last intervals', () => `<p>Two new sounds: the <b>tritone</b>, odd and unstable, and the <b>7ths</b>, almost an octave but not quite.</p>
+      ${lnPlays(lnPlay('Tritone · The Simpsons', [60, 66]), lnPlay('Minor 7th', [60, 70]), lnPlay('Major 7th', [60, 71]), lnPlay('Octave', [60, 72]))}`,
+      () => Q('Which interval is almost an octave?', ['Major 7th', 'Minor 6th', 'Tritone'], 'One half step short of an octave.')],
+    ['Tips', () => `<p>A <b>major 7th</b> clashes and wants to slide up to the octave. A <b>minor 7th</b> is softer, like the “There’s a” in <i>Somewhere</i> from West Side Story. The <b>tritone</b> sounds like a siren.</p>
+      ${lnPlays(lnPlay('Major 7th → octave', [60, 71, 72]), lnPlay('Minor 7th', [60, 70]))}`,
+      () => Q('The tritone is how many half steps?', ['6', '5', '7'], 'Exactly half an octave.')],
+  ],
+  teighth: [
+    ['Counting eighths', () => `<p>Split each beat in two: “1 and 2 and 3 and 4 and”. Eighth notes land on the numbers and the “and”s.</p>
+      ${lnRhy(['ee@1 &', 'ee@2 &', 'ee@3 &', 'ee@4 &'], '4/4')}${lnPlays(lnBeat('Hear it', ['ee', 'ee', 'ee', 'ee']))}`,
+      () => Q('In 4/4, how many eighth notes fill a bar?', ['8', '4', '6'], 'Two per beat, four beats.')],
+    ['Mixing them', () => `${lnRhy(['q@1', 'ee@2 &', 'q@3', 'ee@4 &', '|', 'ee@1 &', 'q@2', 'h@3 4'], '4/4')}${lnPlays(lnBeat('Hear it', ['q', 'ee', 'q', 'ee', 'ee', 'q', 'h']))}`,
+      () => Q('Quarter + two eighths + half =', ['4 beats', '3 beats', '5 beats'], '1 + 1 + 2.')],
+    ['Single eighths and eighth rests', () => `<p>An eighth note on its own has a flag. An eighth rest is half a beat of silence, so the note after it lands on the “and”.</p>
+      ${lnRhy(['r8@1', 'e@&', 'q@2', 'r8@3', 'e@&', 'q@4'])}${lnPlays(lnBeat('Hear it', ['r8', 'e', 'q', 'r8', 'e', 'q']))}`,
+      () => Q('Eighth rest then an eighth note: the note lands on…', ['The “and”', 'The beat', 'Beat 2'], 'The rest takes the first half of the beat.')],
+    ['6/8 time', () => `<p>In <b>6/8</b> the eighth note gets the count, six per bar, felt as <b>two groups of three</b>: ONE two three FOUR five six. It sways, like a lullaby or a jig.</p>
+      ${lnRhy(['eee@1 2 3', 'eee@4 5 6', '|', 'q.@1', 'q.@4'], '6/8')}${lnPlays(lnBeat('Hear it', ['e>', 'e', 'e', 'e>', 'e', 'e', 'e>', 'e', 'e', 'e>', 'e', 'e'], {bpm: 200}))}`,
+      () => Q('How is 6/8 usually felt?', ['Two groups of three', 'Six separate equal beats', 'Three groups of two'], 'ONE two three FOUR five six.')],
+    ['6/8 or 3/4?', () => `<p>Both fit six eighths in a bar. <b>3/4</b> groups them in three pairs (1 & 2 & 3 &). <b>6/8</b> groups them in two threes. A dotted quarter fills one group in 6/8.</p>`,
+      () => Q('A dotted quarter in 6/8 lasts…', ['Half the bar: 3 eighths', 'The whole bar', 'One eighth'], '1½ beats of quarters = 3 eighths.')],
+  ],
+  u6c: [
+    ['Intervals below', () => `<p>“Below” means count <b>down</b>. A major 3rd below ${N(4)} is ${N(0)}: 4 half steps down.</p>${lnKeys([64, 60], [N(4), N(0)])}`,
+      () => Q(`A perfect 5th below ${N(7)} is…`, [N(0), N(2), N(5)], '7 half steps down.')],
+    ['Count down in letters too', () => `<p>Count the letters downwards, both ends included: a 3rd below ${N(5)} is ${N(5)}-${N(4)}-${N(2)} = ${N(2)}. Then check the half steps for major or minor.</p>`,
+      () => Q(`A minor 3rd below ${N(0)} is…`, [N(9), SP(5, -1), N(5)], `${N(0)} ${N(11)} ${N(9)}: 3 letters and 3 half steps.`)],
+  ],
+  u6d: [
+    ['Hearing them going down', () => `<p>Same intervals, other direction. The first note is now the higher one.</p>
+      ${lnPlays(lnPlay('5th down', [67, 60]), lnPlay('3rd down', [64, 60]), lnPlay('Octave down', [72, 60]))}<p class="small muted">Tip: hum it back upwards and compare with the songs.</p>`,
+      () => Q('In “going down” questions, the first note is…', ['The higher one', 'The lower one', 'Always C'.replace('C', N(0))], 'It falls to the second note.')],
+    ['Songs that go down', () => `<p>A few starts to remember: a <b>5th down</b> opens the Flintstones theme; a <b>major 3rd down</b> opens Beethoven’s 5th Symphony: da-da-da-DUM.</p>
+      ${lnPlays(lnPlay('5th down', [72, 65]), lnPlay('Major 3rd down', [67, 63]))}`],
+  ],
+  // ======== UNIT 7 ========
+  tminor: [
+    ['Natural minor', () => `<p>Minor scales sound darker. The <b>natural minor</b> pattern: whole, half, whole, whole, half, whole, whole. ${N(9)} minor uses only white keys.</p>
+      ${lnKeys(A_MIN, null, 57, 69)}${lnPlays(lnPlay(`${N(9)} natural minor`, A_MIN))}`,
+      () => Q('Which minor scale uses only white keys?', [`${N(9)} minor`, `${N(0)} minor`, `${N(4)} minor`], `${N(9)} ${N(11)} ${N(0)} ${N(2)} ${N(4)} ${N(5)} ${N(7)} ${N(9)}.`)],
+    ['The relative minor', () => `<p>${N(9)} minor and ${N(0)} major share the same notes and key signature. Every major key has a <b>relative minor</b>, 3 half steps below (it starts on the 6th note of the major scale).</p>`,
+      () => Q(`Relative minor of ${N(7)} major?`, [`${N(4)} minor`, `${N(2)} minor`, `${N(9)} minor`], `3 half steps below ${N(7)}: ${N(4)}.`)],
+    ['Harmonic minor', () => `<p>Raise the <b>7th</b> note a half step: ${SPL([5,6,0,1,2,3,[4,1],5]).join(' ')}. That raised note pulls strongly back home, and gives the scale an exotic sound.</p>
+      ${lnPlays(lnPlay(`${N(9)} harmonic minor`, scaleOf(57, SCALES['harmonic minor'])))}`,
+      () => Q(`${N(9)} harmonic minor has which note natural minor doesn’t?`, [SP(4, 1), SP(3, 1), SP(6, -1)], 'The 7th, raised.')],
+    ['Melodic minor', () => `<p>Going up, raise the <b>6th and 7th</b>: ${SPL([5,6,0,1,2,[3,1],[4,1],5]).join(' ')}. Coming down, use the natural minor. It smooths out melodies.</p>
+      ${lnPlays(lnPlay('Up and down', [57, 59, 60, 62, 64, 66, 68, 69, 67, 65, 64, 62, 60, 59, 57]))}`,
+      () => Q('Melodic minor coming down is the same as…', ['Natural minor', 'Harmonic minor', 'Major'], 'Raised going up, natural coming down.')],
+    ['Hear the difference', () => `${lnPlays(lnPlay(`${N(9)} major`, scaleOf(57)), lnPlay('Natural minor', A_MIN), lnPlay('Harmonic minor', scaleOf(57, SCALES['harmonic minor'])))}
+      <p>The 3rd note is what makes it minor: 3 half steps above the start instead of 4.</p>`,
+      () => Q('The 3rd note of a minor scale is…', ['3 half steps above the first', '4 half steps above the first', 'The same as in major'], 'A minor 3rd.')],
+  ],
+  u7a: [
+    ['7th chords', () => `<p>Put one more 3rd on top of a triad and you get a <b>7th chord</b>: four notes.</p>
+      ${lnTable([[`Dominant 7 (${N(0)}7)`, `${SP(0)} ${SP(2)} ${SP(4)} ${SP(6,-1)}`], [`Major 7 (${N(0)}maj7)`, `${SP(0)} ${SP(2)} ${SP(4)} ${SP(6)}`], [`Minor 7 (${N(0)}m7)`, `${SP(0)} ${SP(2,-1)} ${SP(4)} ${SP(6,-1)}`]])}
+      ${lnPlays(lnPlay('Dominant 7', [60, 64, 67, 70], 'chord'), lnPlay('Major 7', [60, 64, 67, 71], 'chord'), lnPlay('Minor 7', [60, 63, 67, 70], 'chord'))}`,
+      () => Q('How many notes in a 7th chord?', ['4', '3', '7'], 'A triad plus a 7th.')],
+    ['Dominant 7th', () => `<p>A major triad with a <b>minor 7th</b> on top. It’s restless and wants to move on: ${N(7)}7 leads to ${N(0)}.</p>
+      ${lnPlays(lnPlay(`${N(7)}7 → ${N(0)}`, [[55, 59, 62, 65], [60, 64, 67, 72]], 'prog'))}`,
+      () => Q(`${N(0)}7 is ${N(0)} ${N(4)} ${N(7)} plus…`, [SP(6, -1), N(11), N(9)], 'A minor 7th above the root.')],
+    ['Major 7 and minor 7', () => `<p><b>Major 7</b>: a major triad with a major 7th. Soft, jazzy, dreamy. <b>Minor 7</b>: a minor triad with a minor 7th. Mellow, relaxed.</p>`,
+      () => Q('Which one is soft and jazzy?', ['Major 7', 'Dominant 7', 'Diminished'], 'The major 7th adds a gentle shimmer.')],
+  ],
+  u7c: [
+    ['Minor keys', () => `<p>Each key signature belongs to a major key <b>and</b> a minor key. The minor one starts <b>3 half steps lower</b>.</p>
+      ${lnTable([['Nothing', `${N(0)} major · ${N(9)} minor`], ['1 ♯', `${N(7)} major · ${N(4)} minor`], ['2 ♯', `${N(2)} major · ${N(11)} minor`], ['1 ♭', `${N(5)} major · ${N(2)} minor`], ['2 ♭', `${SP(6,-1)} major · ${N(7)} minor`]])}`,
+      () => Q('Two sharps, minor key?', [`${N(11)} minor`, `${N(4)} minor`, `${SP(5, 1)} minor`], `3 half steps below ${N(2)}.`)],
+    ['Telling them apart', () => `<p>In a real piece, look at the first and last notes or chords. A piece usually starts and ends on its home note. In minor, watch for the raised 7th (like ${SP(4, 1)} in ${N(9)} minor).</p>
+      <p class="small muted">In the lesson it says which one it wants: major or minor.</p>`,
+      () => Q('The relative minor is…', ['3 half steps below the major key', '3 half steps above', 'A 5th above'], `${N(0)} major → ${N(9)} minor.`)],
+  ],
+  tprog: [
+    ['A chord on every note', () => `<p>Build a triad on each note of the ${N(0)} major scale, using only notes from the scale. You get 7 chords, numbered with Roman numerals:</p>
+      ${lnTable(majScale([0, 0]).map((r, k) => [DEG_N[k], `${SP(...r)} ${DEG_Q[k]}`]))}`,
+      () => Q(`In ${N(0)} major, chord V is…`, [`${N(7)} major`, `${N(5)} major`, `${N(9)} minor`], `The 5th note is ${N(7)}.`)],
+    ['Big and small numerals', () => `<p><b>Capitals</b> (I, IV, V) are major chords, <b>small</b> ones (ii, iii, vi) are minor, and vii° is diminished. The pattern is the same in every major key.</p>`,
+      () => Q('In any major key, the vi chord is…', ['Minor', 'Major', 'Diminished'], 'Small numeral = minor.')],
+    ['I, IV and V', () => `<p>The three major chords hold up countless songs. V wants to go back to I: that pull home is called a <b>cadence</b>.</p>
+      ${lnPlays(lnPlay('I IV V I', [[60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]], 'prog'))}`,
+      () => Q('Which chord sounds like home?', ['I', 'V', 'IV'], 'I is the key’s own chord.')],
+    ['The pop progression', () => `<p><b>I – V – vi – IV</b> is in thousands of pop songs. In ${N(0)}: ${N(0)}, ${N(7)}, ${N(9)}m, ${N(5)}.</p>
+      ${lnPlays(lnPlay('I V vi IV', [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65], [60, 64, 67]], 'prog'))}`,
+      () => Q(`In ${N(7)} major, what are I, IV and V?`, [`${N(7)}, ${N(0)}, ${N(2)}`, `${N(7)}, ${N(9)}, ${N(11)}`, `${N(7)}, ${N(5)}, ${N(2)}`], `Count up the ${N(7)} scale: 1st, 4th and 5th notes.`)],
+  ],
+  u7d: [
+    ['Every chord by ear', () => `<p>Now any chord can come up. Listen in layers:</p>
+      ${lnTable([['Bottom 3rd', 'bright (major) or dark (minor)?'], ['The 5th', 'tense (diminished) or floating (augmented)?'], ['A 4th note?', 'then it’s a 7th chord']])}
+      ${lnPlays(lnPlay('Major', [60, 64, 67], 'chord'), lnPlay('Diminished', [60, 63, 66], 'chord'), lnPlay('Augmented', [60, 64, 68], 'chord'), lnPlay('Dominant 7', [60, 64, 67, 70], 'chord'), lnPlay('Major 7', [60, 64, 67, 71], 'chord'), lnPlay('Minor 7', [60, 63, 67, 70], 'chord'))}`,
+      () => Q('You hear four notes. It’s probably…', ['A 7th chord', 'A diminished chord', 'An augmented chord'], 'Triads have three notes; 7th chords have four.')],
+  ],
+  // ======== UNIT 8 ========
+  tsigns: [
+    ['Repeat signs', () => `<p>Two dots beside a double bar line mean <b>repeat</b>: go back to the matching sign facing the other way, or to the start, and play it again.</p>${lnRhy(['q', 'q', 'h', '|', 'q', 'q', 'h', ':|'])}`,
+      () => Q('You reach a repeat sign. You…', ['Go back and play the section again', 'Stop', 'Play faster'], 'Then carry on past it the second time.')],
+    ['Short or smooth', () => `<p>A dot above or below a note is <b>staccato</b>: short and detached. A curve over several notes is a <b>slur</b>: play them <i>legato</i>, smoothly connected.</p>
+      ${lnRhy(['q!', 'q!', 'q!', 'q!', '|', '(', 'q', 'q', 'q', 'q', ')'])}${lnPlays(lnPlay('Staccato', [60, 62, 64, 65], 'rhy', {d: [1, 1, 1, 1], st: 0.25}), lnPlay('Legato', [60, 62, 64, 65], 'rhy', {d: [1, 1, 1, 1], st: 1.02}))}`,
+      () => Q('A dot under a note means…', ['Short and detached (staccato)', 'Hold it longer', 'Play it louder'], 'Staccato = short.')],
+    ['The pedal', () => `<p>The right pedal, the <b>sustain pedal</b>, keeps notes ringing after you let go of the keys. It’s written <b>Ped.</b> … * or as a bracket under the bass staff. Lift it when the harmony changes, or the sound gets muddy.</p>`,
+      () => Q('The right pedal…', ['Keeps notes ringing', 'Makes everything softer', 'Changes the key'], 'Sustain = keep sounding.')],
+    ['Jumps and octaves', () => `${lnTable([['8va', 'play an octave higher than written'], ['D.C. al Fine', 'go back to the start, stop at Fine'], ['1st / 2nd ending', 'play the 1st ending, repeat, then skip to the 2nd'], ['Fine', 'the end']])}`,
+      () => Q('8va over some notes means…', ['Play them an octave higher', 'Play them 8 times', 'Play at 8 BPM'], 'Ottava: an octave.')],
+  ],
+  u8a: [
+    ['Name the note', () => `<p>You hear a ${N(0)}, then a mystery note. Use the intervals you know: a 5th above is ${N(7)}, a 3rd above is ${N(4)}, a 4th above is ${N(5)}.</p>
+      ${lnPlays(lnPlay(`${N(0)}, then ${N(7)}`, [60, 67]), lnPlay(`${N(0)}, then ${N(4)}`, [60, 64]), lnPlay(`${N(0)}, then ${N(9)}`, [60, 69]))}`,
+      () => Q(`The second note sounds like a 4th above ${N(0)}. It’s…`, [N(5), N(7), N(4)], `${N(0)} → ${N(5)} is a perfect 4th.`)],
+  ],
+  tenh: [
+    ['Two names, one key', () => `<p>Every black key has two names: ${SP(0,1)} = ${SP(1,-1)}, ${SP(3,1)} = ${SP(4,-1)}. Same key, same sound. These are <b>enharmonic</b> notes.</p>
+      ${lnKb(60, 72, {61: 'target', 63: 'target', 66: 'target', 68: 'target', 70: 'target'}, {61: SP(0, 1), 63: SP(2, -1), 66: SP(3, 1), 68: SP(5, -1), 70: SP(6, -1)})}`,
+      () => Q(`The other name for ${SP(4, 1)}?`, [SP(5, -1), SP(6, -1), SP(4, -1)], 'The black key between G and A.'.replace('G', N(7)).replace('A.', N(9) + '.'))],
+    ['Which name?', () => `<p>The key decides. A scale uses <b>each letter once</b>: ${N(2)} major is ${SPL([1,2,[3,1],4,5,6,[0,1]]).join(' ')}, so it’s ${SP(3,1)}, not ${SP(4,-1)}.</p>`,
+      () => Q('In a major scale, each letter appears…', ['Once', 'Twice', 'Any number of times'], 'That’s what decides between ♯ and ♭ names.')],
+    ['White keys too', () => `${lnTable([[SP(2, 1), N(5)], [SP(3, -1), N(4)], [SP(6, 1), N(0)], [SP(0, -1), N(11)]])}<p class="small muted">Rare, but they appear in keys with many sharps or flats.</p>`,
+      () => Q(`${SP(6, 1)} is the same key as…`, [N(0), N(11), SP(0, 1)], `${N(11)} raised a half step lands on ${N(0)}.`)],
+  ],
+  u8b: [
+    ['Name the chord by ear', () => `<p>Two things to find: the <b>root</b> (sing the lowest note, then compare it to notes you know) and the <b>type</b> (major, minor, diminished, augmented).</p><p class="small muted">Start with the type: it’s usually easier. Then guess the root.</p>`],
+  ],
+  u8c: [
+    ['Perfect pitch', () => `<p>No reference note this time. Naming a note out of nowhere is very hard, and most musicians never fully get it. Guessing is fine: you’ll slowly learn the colour of each note.</p>`],
+  ],
+};
+TEACH.u5b = TEACH.u5a; TEACH.u7b = TEACH.u7a;
+
+// ---- theory quizzes: question banks for the theory steps. Each entry makes one question (some are different every time).
+const qBeat = () => { const k = pickOf([['q', '1'], ['h', '2'], ['w', '4'], ['h.', '3'], ['q.', '1½'], ['e', '½']]); return Q('How many beats does this note last?', [k[1], ...['1', '2', '4', '3', '1½', '½'].filter(x => x !== k[1]).slice(0, 3)], `${{q: 'Quarter', h: 'Half', w: 'Whole', 'h.': 'Dotted half', 'q.': 'Dotted quarter', e: 'Eighth'}[k[0]]} note: ${k[1]} beat${k[1] === '1' || k[1] === '½' ? '' : 's'}.`, lnRhy([k[0]])); };
+const qRest = () => { const k = pickOf([['r1', '4', 'Whole'], ['r2', '2', 'Half'], ['r4', '1', 'Quarter'], ['r8', '½', 'Eighth']]); return Q('Which rest is this?', [k[2] + ' rest', ...['Whole rest', 'Half rest', 'Quarter rest', 'Eighth rest'].filter(x => x !== k[2] + ' rest').slice(0, 2)], `${k[2]} rest: ${k[1]} beat${k[1] === '1' || k[1] === '½' ? '' : 's'} of silence.`, lnRhy([k[0]])); };
+const qName = clef => () => { const pool = clef === 'bass' ? naturals(40, 62) : naturals(57, 84), n = pickOf(pool), others = shuffle(pool.filter(x => x % 12 !== n % 12)).map(N); return Q(`Name this note (${clef} clef)`, [N(n), ...[...new Set(others)].slice(0, 3)], `It’s ${N(n)}.`, lnStaff([n], clef, false)); };
+const qInv = () => {
+  const root = pickOf(CHORD_ROOTS.filter(r => r[1] === 0)), q = pickOf(['maj', 'min']), t = chordTones(root, q).map(x => spelled(x, true)), inv = rnd(3), names = ['Root position', '1st inversion', '2nd inversion'];
+  const st = [...t.slice(inv), ...t.slice(0, inv)].join(' ');
+  return rnd(2) ? Q(`Bottom to top: ${st}. Which position?`, [names[inv], ...names.filter((_, i) => i !== inv)], `${['The root', 'The 3rd', 'The 5th'][inv]} is at the bottom.`)
+    : Q(`Bottom to top: ${st}. Which chord is it?`, [chordWords(root, q).replace(/ \(.*\)/, ''), `${spelled(chordTones(root, q)[1], true)} ${q === 'maj' ? 'minor' : 'major'}`, `${spelled(chordTones(root, q)[2], true)} major`], `Stacked in 3rds it’s ${t.join(' ')}: root ${t[0]}.`);
+};
+const qDegree = () => {
+  const key = pickOf([[0, 0], [4, 0], [1, 0], [3, 0], [6, -1]]), sc = majScale(key), k = pickOf([0, 1, 3, 4, 5]), name = j => `${SP(...sc[j])} ${DEG_Q[j]}`;
+  return Q(`In ${SP(...key)} major, which chord is ${DEG_N[k]}?`, [name(k), ...shuffle([0, 1, 2, 3, 4, 5].filter(j => j !== k)).slice(0, 2).map(name)], `The ${['1st', '2nd', '3rd', '4th', '5th', '6th'][k]} note of ${SP(...key)} major is ${SP(...sc[k])}, and ${DEG_N[k]} is ${DEG_Q[k]}.`);
+};
+const qEnh = () => { const [a, b] = pickOf(ENH); return Q(`Another name for ${SP(...a)}?`, [SP(...b), ...shuffle(ENH.filter(p => p[1] !== b).map(p => SP(...p[1]))).slice(0, 2)], `${SP(...a)} and ${SP(...b)} are the same key.`); };
+const qDynCmp = () => { const order = ['pp', 'p', 'mp', 'mf', 'f', 'ff'], i = rnd(5), j = i + 1 + rnd(5 - i), loud = rnd(2); return Q(`Which is ${loud ? 'louder' : 'softer'}?`, [loud ? order[j] : order[i], loud ? order[i] : order[j]], `From soft to loud: ${order.join(' ')}.`); };
+const qListenDyn = () => { const up = rnd(2), v = [36, 52, 68, 84, 100, 116]; return Q('Listen. Does it get louder or softer?', [up ? 'Louder: crescendo' : 'Softer: diminuendo', up ? 'Softer: diminuendo' : 'Louder: crescendo'], up ? 'It grows: crescendo.' : 'It fades: diminuendo.', lnPlays(lnPlay('Play', [60, 62, 64, 65, 67, 69], 'seq', {vel: up ? v : v.slice().reverse()}))); };
+const qTempoCmp = () => { const w = ['Largo', 'Adagio', 'Andante', 'Moderato', 'Allegro', 'Presto'], i = rnd(5), j = i + 1 + rnd(5 - i), fast = rnd(2); return Q(`Which is ${fast ? 'faster' : 'slower'}?`, [fast ? w[j] : w[i], fast ? w[i] : w[j]], `Slow to fast: ${w.join(', ')}.`); };
+const qListenTempo = () => { const fast = rnd(2); return Q('Listen. Adagio or Allegro?', [fast ? 'Allegro' : 'Adagio', fast ? 'Adagio' : 'Allegro'], fast ? 'Fast and lively: Allegro.' : 'Slow: Adagio.', lnPlays(lnBeat('Play', ['q','q','q','q','q','q'], {bpm: fast ? 140 : 62}))); };
+const qBarTs = () => { const k = pickOf([[['h', 'q'], '3/4'], [['h', 'q', 'q'], '4/4'], [['q', 'q'], '2/4'], [['h.'], '3/4'], [['w'], '4/4'], [['q', 'ee', 'q'], '3/4'], [['h', 'h'], '4/4']]); return Q('This bar is full. Which time signature fits?', [k[1], ...['2/4', '3/4', '4/4'].filter(x => x !== k[1])], `It adds up to ${k[1][0]} beats.`, lnRhy([...k[0], '|'])); };
+const qSum = () => { const L = {q: 1, h: 2, 'h.': 3, ee: 1, e: .5, 'q.': 1.5, r4: 1, r2: 2}, opts = ['q', 'h', 'h.', 'ee', 'q.', 'r4', 'r2']; let t; do { t = [pickOf(opts), pickOf(opts), pickOf(opts)]; } while (t.reduce((a, x) => a + L[x], 0) % 1); const s = t.reduce((a, x) => a + L[x], 0); return Q('How many beats in total?', [String(s), String(s + 1), String(Math.max(1, s - 1)), String(s + 2)], `${t.map(x => L[x]).join(' + ')} = ${s}.`, lnRhy(t)); };
+const qMinorRel = () => { const k = pickOf([[[0,0],[5,0]], [[4,0],[2,0]], [[1,0],[6,0]], [[3,0],[1,0]], [[6,-1],[4,0]], [[5,0],[3,1]]]); return Q(`Relative minor of ${SP(...k[0])} major?`, [`${SP(...k[1])} minor`, ...shuffle([[2,0],[5,0],[1,0],[4,0],[6,0],[0,0]].filter(x => x[0] !== k[1][0])).slice(0, 2).map(x => `${SP(...x)} minor`)], `3 half steps below ${SP(...k[0])}.`); };
+
+const QUIZ = {
+  thands: [
+    () => Q('Finger 3 is the…', ['Middle finger', 'Ring finger', 'Index finger'], 'Count from the thumb: 1, 2, 3.'),
+    () => Q('Finger 5 is the…', ['Little finger', 'Thumb', 'Ring finger'], '5 is the little finger, on both hands.'),
+    () => Q('Finger 2 is the…', ['Index finger', 'Middle finger', 'Thumb'], 'Thumb 1, index 2.'),
+    () => Q('Finger 4 is the…', ['Ring finger', 'Little finger', 'Middle finger'], 'Ring finger = 4.'),
+    () => Q(`Right hand in ${N(0)} position. Which finger plays ${N(4)}?`, ['3', '2', '5'], `${N(0)} 1, ${N(2)} 2, ${N(4)} 3.`),
+    () => Q(`Right hand in ${N(0)} position. Which finger plays ${N(7)}?`, ['5', '4', '1'], 'The little finger takes the top note.'),
+    () => Q(`Left hand in ${N(0)} position. Which finger plays ${N(0)}?`, ['5', '1', '3'], 'Left hand: the little finger takes the lowest note.'),
+    () => Q(`Left hand in ${N(0)} position. Which finger plays ${N(5)}?`, ['2', '4', '1'], `Left hand: ${N(0)} 5, ${N(2)} 4, ${N(4)} 3, ${N(5)} 2, ${N(7)} 1.`),
+    () => Q('Are the thumbs numbered differently on the two hands?', ['No, both thumbs are 1', 'Yes, the left thumb is 5', 'Only in the bass clef'], 'Same numbers on both hands.'),
+    () => Q('Where should your wrist be?', ['Level with the keys, relaxed', 'Dropped below the keys', 'Raised high'], 'Level and loose.'),
+    () => Q('A small 4 printed above a note means…', ['Play it with finger 4', 'Play it 4 times', 'Hold it for 4 beats'], 'Small numbers by notes are fingerings.'),
+    () => Q('Your shoulders feel tight while playing. Best move?', ['Stop, relax, start again slowly', 'Press harder', 'Play faster to finish'], 'Tension slows you down and can hurt.'),
+  ],
+  tlen: [qBeat, qBeat, qBeat,
+    () => Q('Which note lasts 2 beats?', ['Half note', 'Quarter note', 'Whole note'], 'Hollow with a stem: half note.'),
+    () => Q('Which note has no stem?', ['Whole note', 'Half note', 'Quarter note'], 'The whole note is just a hollow oval.'),
+    () => Q('How many quarter notes make a whole note?', ['4', '2', '8'], '1 + 1 + 1 + 1 = 4.'),
+    () => Q('How many eighth notes make a half note?', ['4', '2', '8'], 'Each is ½ beat: 4 × ½ = 2.'),
+    () => Q('How many half notes make a whole note?', ['2', '4', '3'], '2 + 2 = 4.'),
+    () => Q('What makes a note an eighth note?', ['A flag or a beam on the stem', 'A hollow head', 'A dot after it'], 'Flag alone, beam when grouped.'),
+    qSum,
+  ],
+  tbar: [qBarTs, qBarTs, qBarTs,
+    () => Q('In 4/4, how many beats per bar?', ['4', '3', '2'], 'Top number = beats per bar.'),
+    () => Q('In 2/4, how many beats per bar?', ['2', '4', '1'], 'Top number: 2.'),
+    () => Q('The bottom number 4 means…', ['A quarter note gets one beat', 'Four beats per bar', 'Play 4 times'], 'Bottom number = which note is the beat.'),
+    () => Q('C at the start of the staff means…', ['4/4, common time', '3/4', 'Play in C major'.replace('C major', N(0) + ' major')], 'C = common time.'),
+    () => Q('Which beat is strongest in each bar?', ['Beat 1', 'The last beat', 'They’re all equal'], 'The downbeat.'),
+    () => Q('Another word for a bar is…', ['Measure', 'Beat', 'Tempo'], 'Bar and measure mean the same.'),
+    () => Q('In 3/4, a bar has a half note. What fills it?', ['One quarter note', 'Another half note', 'A whole note'], '2 + 1 = 3.'),
+  ],
+  tacc: [
+    () => Q(`Which key is ${SP(3, 1)}?`, [`The black key just right of ${N(5)}`, `The black key just left of ${N(5)}`, `The white key ${N(7)}`], 'Sharp = one half step up.'),
+    () => Q(`Which key is ${SP(4, -1)}?`, [`The black key just left of ${N(7)}`, `The black key just right of ${N(7)}`, `The white key ${N(5)}`], 'Flat = one half step down.'),
+    () => Q('What does ♮ mean?', ['Cancel the sharp or flat', 'Raise a half step', 'Lower a half step'], 'Natural = plain note again.'),
+    () => Q('An accidental lasts until…', ['The end of the bar', 'The end of the piece', 'The next note'], 'The bar line cancels it.'),
+    () => Q(`A half step above ${N(4)} is…`, [N(5), SP(3, 1), N(7)], `No black key between ${N(4)} and ${N(5)}.`),
+    () => Q(`A half step below ${N(0)} is…`, [N(11), SP(6, -1), N(9)], `No black key between ${N(11)} and ${N(0)}.`),
+    () => Q('Which note is this?', [SP(3, 1), N(5), SP(3, -1)], 'A sharp before F.'.replace('F.', N(5) + '.'), lnStaff([[65, '♯']], 'treble', false)),
+    () => Q('Which note is this?', [SP(6, -1), N(11), SP(6, 1)], 'A flat before B.'.replace('B.', N(11) + '.'), lnStaff([[71, '♭']], 'treble', false)),
+    () => Q('Which note is this?', [SP(2, -1), N(4), SP(2, 1)], 'A flat before E.'.replace('E.', N(4) + '.'), lnStaff([[64, '♭']], 'treble', false)),
+    qEnh,
+    () => Q(`An accidental and a key signature disagree. Mid-bar, ${SP(3, 1)} in the key, but this ${N(5)} has a ♮. You play…`, [N(5), SP(3, 1), 'Either'], 'The accidental wins until the bar line.'),
+  ],
+  tgrand: [qName('treble'), qName('bass'), qName('bass'), qName('treble'),
+    () => Q('Which hand usually plays the treble staff?', ['Right hand', 'Left hand', 'Both'], 'Treble = high = right hand, usually.'),
+    () => Q('What joins the two staves of piano music?', ['A brace', 'A tie', 'A slur'], 'The curly brace on the left.'),
+    () => Q('The treble clef is also called…', [`The ${N(7)} clef`, `The ${N(5)} clef`, `The ${N(0)} clef`], `It curls around the ${N(7)} line.`),
+    () => Q('The bass clef is also called…', [`The ${N(5)} clef`, `The ${N(7)} clef`, `The ${N(0)} clef`], `Its dots sit around the ${N(5)} line.`),
+    () => Q('Two notes are lined up on the treble and bass staves. You…', ['Play them together', 'Play treble first', 'Play bass first'], 'Lined up = together.'),
+    () => Q(`Middle ${N(0)} on the bass staff is…`, ['One ledger line above it', 'On the top line', 'One ledger line below it'], 'Above the bass, below the treble.'),
+  ],
+  trest: [qRest, qRest, qRest,
+    () => Q('Which rest sits on top of the line like a hat?', ['Half rest', 'Whole rest', 'Quarter rest'], 'Half = hat.'),
+    () => Q('How long is a quarter rest?', ['1 beat', '2 beats', '½ beat'], 'Same as a quarter note.'),
+    () => Q('In 4/4, a bar with only a whole rest is…', ['4 beats of silence', '1 beat of silence', 'A mistake'], 'Silent for the whole bar.'),
+    () => Q('In 3/4, a bar with only a whole rest lasts…', ['3 beats', '4 beats', '2 beats'], 'A whole rest fills any empty bar.'),
+    () => Q('What do you do during a rest?', ['Keep counting, don’t play', 'Stop counting', 'Hold the last note'], 'Rests are counted.'),
+    qSum, qSum,
+  ],
+  tdots: [
+    () => Q('A dotted quarter note lasts…', ['1½ beats', '2 beats', '1 beat'], '1 + ½.'),
+    () => Q('A dotted whole note lasts…', ['6 beats', '5 beats', '8 beats'], '4 + 2.'),
+    () => Q('A dot after a note adds…', ['Half its length', 'One beat', 'Double its length'], 'Half again.'),
+    () => Q('A half note tied to a quarter note lasts…', ['3 beats', '2 beats', '1 beat'], '2 + 1, played once.'),
+    () => Q('A whole note tied to a half note lasts…', ['6 beats', '4 beats', '2 beats'], '4 + 2.'),
+    () => Q('A tie joins…', ['Two notes of the same pitch', 'Two different notes', 'Two bars of rests'], 'Same note: hold it through.'),
+    () => Q('A curve over different notes is a…', ['Slur: play smoothly', 'Tie: hold the first', 'Repeat'], 'Different notes = slur.'),
+    () => Q('In 3/4, which single note fills a whole bar?', ['A dotted half', 'A whole note', 'A half note'], '2 + 1 = 3.'),
+    qBeat, qSum,
+  ],
+  tdyn: [qDynCmp, qDynCmp, qListenDyn, qListenDyn,
+    () => Q('p stands for…', ['Piano: soft', 'Presto: fast', 'Pedal'], 'Piano = soft.'),
+    () => Q('ff stands for…', ['Fortissimo: very loud', 'Forte: loud', 'Fine: the end'], 'Double f = very loud.'),
+    () => Q('mp means…', ['Medium soft', 'Medium loud', 'Very soft'], 'Mezzo-piano.'),
+    () => Q('cresc. means…', ['Gradually louder', 'Gradually softer', 'Gradually faster'], 'Crescendo = growing.'),
+    () => Q('A closing hairpin > (long, not a small accent) means…', ['Gradually softer', 'Gradually louder', 'Accent'], 'Diminuendo.'),
+    () => Q('An accent mark on a note means…', ['Play that note stronger', 'Play it short', 'Hold it'], 'Accent = emphasis.'),
+  ],
+  tinv: [qInv, qInv, qInv, qInv, qInv,
+    () => Q('In root position, the bottom note is…', ['The root', 'The 3rd', 'The 5th'], 'Root at the bottom.'),
+    () => Q('In 1st inversion, the bottom note is…', ['The 3rd', 'The root', 'The 5th'], 'The root moved up an octave.'),
+    () => Q('In 2nd inversion, the bottom note is…', ['The 5th', 'The 3rd', 'The root'], 'Root and 3rd both moved up.'),
+    () => Q('Why use inversions?', ['The hand moves less between chords', 'They’re louder', 'They change the chord type'], 'Same chord, smoother motion.'),
+    () => Q('Does inverting change a chord’s name?', ['No, same chord', 'Yes, it becomes minor', 'Yes, the bottom note is the new root'], 'Same notes, same chord.'),
+  ],
+  ttempo: [qTempoCmp, qTempoCmp, qListenTempo, qListenTempo,
+    () => Q('Allegro means…', ['Fast and lively', 'Slow', 'At a walking pace'], 'Allegro is quick and cheerful.'),
+    () => Q('Largo means…', ['Very slow', 'Very fast', 'Loud'], 'Broad and slow.'),
+    () => Q('accel. means…', ['Gradually faster', 'Gradually slower', 'Louder'], 'Accelerando.'),
+    () => Q('a tempo means…', ['Back to the original speed', 'Faster', 'In time with the left hand'], 'Return to the tempo.'),
+    () => Q('A fermata over a note means…', ['Hold it longer than written', 'Play it short', 'Repeat it'], 'Pause on it.', lnSign(fermata())),
+    () => Q('♩ = 60 means…', ['60 quarter-note beats per minute', '60 bars', '60 notes in total'], 'One beat per second.'),
+  ],
+  tfing: [
+    () => Q(`Right hand ${N(0)} scale going up: which finger plays ${N(2)}?`, ['2', '1', '3'], `${N(0)} 1, ${N(2)} 2.`),
+    () => Q(`Right hand ${N(0)} scale going up: which finger plays ${N(0)} at the top?`, ['5', '4', '1'], '1 2 3 1 2 3 4 5.'),
+    () => Q(`Right hand ${N(0)} scale going up: which finger plays ${N(9)}?`, ['3', '4', '2'], `${N(5)} 1, ${N(7)} 2, ${N(9)} 3.`),
+    () => Q(`Right hand going up: the thumb passes under to which note?`, [N(5), N(4), N(7)], `After ${N(4)} on finger 3.`),
+    () => Q(`Left hand ${N(0)} scale going up starts with finger…`, ['5', '1', '3'], 'Little finger on the bottom note.'),
+    () => Q(`Left hand going up: which finger crosses over the thumb?`, ['3', '2', '4'], `5 4 3 2 1, then 3 on ${N(9)}.`),
+    () => Q(`Which major scale has a different right-hand fingering?`, [N(5), N(7), N(2)], `${N(5)} major: 1 2 3 4, thumb under on ${N(0)}.`),
+    () => Q('Passing the thumb under works best with…', ['A level wrist and the thumb close to the keys', 'A raised elbow', 'A jump of the whole hand'], 'Smooth, no bump.'),
+    () => Q(`${N(7)} major uses the same fingering as…`, [`${N(0)} major`, `${N(5)} major`, 'No other scale'], 'Same as C.'.replace('C.', N(0) + '.')),
+  ],
+  teighth: [qSum, qSum, qBarTs,
+    () => Q('How do you count eighth notes in 4/4?', ['1 and 2 and 3 and 4 and', '1 2 3 4 5 6 7 8', '1 2 1 2'], 'Numbers on the beats, “and” in between.'),
+    () => Q('In 6/8, how many eighth notes per bar?', ['6', '8', '3'], 'Top number: 6.'),
+    () => Q('In 6/8, which note gets one count?', ['The eighth note', 'The quarter note', 'The half note'], 'Bottom number 8.'),
+    () => Q('6/8 is felt in…', ['Two groups of three', 'Three groups of two', 'Six equal beats'], 'ONE two three FOUR five six.'),
+    () => Q('How long is an eighth rest in 4/4?', ['½ beat', '1 beat', '2 beats'], 'Half a beat of silence.'),
+    () => Q('In 6/8, a dotted quarter lasts…', ['3 eighths', '2 eighths', '6 eighths'], 'Half a bar.'),
+    () => Q('Beamed eighth notes are…', ['Eighths joined by a thick line', 'Tied notes', 'Accented notes'], 'The beam replaces the flags.'),
+  ],
+  tminor: [qMinorRel, qMinorRel,
+    () => Q('Natural minor pattern?', ['W H W W H W W', 'W W H W W W H', 'W H W W H 1½ H'], 'The major pattern starts W W H.'),
+    () => Q('Harmonic minor raises the…', ['7th note', '3rd note', '6th and 7th, only going down'], 'The raised 7th pulls home.'),
+    () => Q('Melodic minor going up raises the…', ['6th and 7th', 'Only the 3rd', 'Only the 7th'], 'Coming down it’s natural minor.'),
+    () => Q(`The 3rd of ${N(9)} minor is…`, [N(0), SP(0, 1), N(2)], `A minor 3rd above ${N(9)}.`),
+    () => Q(`${N(9)} harmonic minor’s 7th note is…`, [SP(4, 1), N(7), SP(3, 1)], 'Raised a half step.'),
+    () => Q('A relative minor shares with its major…', ['The same key signature', 'The same first note', 'Nothing'], 'Same notes, different home.'),
+    () => Q('The relative minor starts on the major scale’s…', ['6th note', '3rd note', '5th note'], `${N(0)} major → 6th note ${N(9)}.`),
+    () => Q('Listen. Major or minor scale?', ...(() => { const mi = rnd(2), r = pickOf([57, 60, 62, 55]); return [[mi ? 'Minor' : 'Major', mi ? 'Major' : 'Minor'], mi ? 'The 3rd note is low: minor.' : 'Bright 3rd: major.', lnPlays(lnPlay('Play', scaleOf(r, mi ? SCALES['natural minor'] : SCALES.major)))]; })()),
+  ],
+  tprog: [qDegree, qDegree, qDegree, qDegree,
+    () => Q('Capital Roman numerals mean…', ['Major chords', 'Minor chords', 'Loud chords'], 'Small = minor.'),
+    () => Q('In a major key, chord ii is…', ['Minor', 'Major', 'Diminished'], 'ii, iii and vi are minor.'),
+    () => Q('In a major key, vii° is…', ['Diminished', 'Major', 'Minor'], 'The ° means diminished.'),
+    () => Q('V going to I is called a…', ['Cadence', 'Scale', 'Inversion'], 'The pull back home.'),
+    () => Q('The famous pop progression is…', ['I – V – vi – IV', 'I – ii – iii – IV', 'vii – vi – v – iv'], 'Thousands of songs use it.'),
+    () => Q('Listen. Does it end at home?', ...(() => { const home = rnd(2); return [[home ? 'Yes, it ends on I' : 'No, it stops on V', home ? 'No, it stops on V' : 'Yes, it ends on I'], home ? 'IV → V → I: home.' : 'It ends on V, still waiting.', lnPlays(lnPlay('Play', home ? [[60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 67]] : [[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 67]], 'prog'))]; })()),
+  ],
+  tsigns: [
+    () => Q('Two dots before a double bar line mean…', ['Repeat', 'The end', 'Staccato'], 'Go back and play again.'),
+    () => Q('Staccato means…', ['Short and detached', 'Smooth and connected', 'Loud'], 'A dot by the note.'),
+    () => Q('Legato means…', ['Smooth and connected', 'Short', 'Slow'], 'Usually shown with a slur.'),
+    () => Q('The sustain pedal is…', ['The right pedal', 'The left pedal', 'The middle pedal'], 'Right pedal = sustain.'),
+    () => Q('Ped. … * means…', ['Press the pedal, then lift it at *', 'Play softly', 'Repeat'], 'Down at Ped., up at *.'),
+    () => Q('D.C. al Fine means…', ['Go back to the start and stop at Fine', 'Play faster to the end', 'Repeat the last bar'], 'Da Capo = from the head.'),
+    () => Q('8va means…', ['Play an octave higher', 'Play 8 times', '8 beats per bar'], 'Ottava.'),
+    () => Q('With 1st and 2nd endings, the second time through you…', ['Skip the 1st ending and play the 2nd', 'Play both', 'Stop'], 'Jump to the 2nd ending.'),
+    () => Q('Which sign is this?', ['Repeat sign', 'Bar line', 'Time signature'], 'Dots + double bar.', lnRhy(['q', 'q', ':|'])),
+    () => Q('Listen. Staccato or legato?', ...(() => { const s = rnd(2); return [[s ? 'Staccato' : 'Legato', s ? 'Legato' : 'Staccato'], s ? 'Short and separated.' : 'Smooth and connected.', lnPlays(lnPlay('Play', [60, 62, 64, 65, 67], 'rhy', {d: [1, 1, 1, 1, 1], st: s ? .22 : 1.02}))]; })()),
+  ],
+  tenh: [qEnh, qEnh, qEnh, qEnh,
+    () => Q('Enharmonic notes are…', ['Two names for the same key', 'Notes an octave apart', 'Notes in a chord'], 'Same sound, different spelling.'),
+    () => Q(`${SP(2, 1)} is the same key as…`, [N(5), SP(3, 1), N(4)], `No black key between ${N(4)} and ${N(5)}.`),
+    () => Q(`${SP(0, -1)} is the same key as…`, [N(11), SP(6, -1), N(0)], `A half step below ${N(0)}.`),
+    () => Q(`Why does ${N(2)} major use ${SP(3, 1)}, not ${SP(4, -1)}?`, ['Each letter is used once in a scale', 'Flats are not allowed', 'It sounds different'], `${N(7)} is already in the scale.`),
+    () => Q(`${SP(3, 1)} major and ${SP(4, -1)} major…`, ['Sound the same', 'Sound different', 'Don’t exist'], '6 sharps or 6 flats: same keys.'),
+  ],
+};
+const learned = id => !!(S.settings.learned || {})[id];
+function lnOpen(id, ret){ TR.ln = {id, i: 0, ret, ck: {}, ok: {}, wr: {}}; audioUnlock(); trGo('learn'); }
+function lnCheckHTML(ln, make){
+  const z = ln.ck[ln.i] ||= (q => ({...q, c: shuffle([...new Set(q.c)])}))(make()), ok = ln.ok[ln.i], wr = ln.wr[ln.i] || [];
+  return `<div class="ln-check"><div class="tiny muted" style="letter-spacing:.06em;font-weight:700">QUICK CHECK</div><div class="qz-q">${z.q}</div>${z.v || ''}
+    <div class="qz-c">${z.c.map(c => `<button class="btn ${ok && c === z.a ? 'primary' : ''} ${wr.includes(c) ? 'qz-no' : ''}" data-act="lnCheck" data-v="${esc(c)}" ${ok || wr.includes(c) ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>
+    ${ok ? `<div class="small qz-ok">✓ Right. ${esc(z.why)}</div>` : wr.length ? '<div class="small muted">Not quite. Try another one.</div>' : ''}</div>`;
+}
+function lnDone(){
+  const {id, ret} = TR.ln; TR.ln = null;
+  if (!learned(id)) { S.settings.learned = {...(S.settings.learned || {}), [id]: Date.now()}; S.settingsUpdated = Date.now(); save(); }
+  if (ret && ret.start) return lessonStart(ret.start, false, true);
+  if (ret && ret.d && TR.L === ret.d.lesson) { if (ret.d.state === 'answer') { ret.d.shown = performance.now(); trGo('lesson', ret.d); } else lessonNext(); return; }
+  trGo('home'); pathScroll();
+}
+function learnHTML(){
+  const ln = TR.ln, pages = TEACH[ln.id], [t, body, check] = pages[ln.i], last = ln.i === pages.length - 1, s = PATH_STEPS.find(x => x.id === ln.id);
+  const end = ln.ret && ln.ret.start ? 'Start the lesson' : ln.ret && ln.ret.d ? 'Back to the lesson' : 'Done';
+  return `<div class="pm-top"><span class="tiny muted" style="letter-spacing:.08em;font-weight:700">📚 LEARN · ${esc(s ? s.name : '').toUpperCase()}</span><span class="row" style="gap:6px">${pianoPill()}<button class="btn icon ghost" data-act="lnClose" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="ln-card card pm-card"><h2>${t}</h2>${body()}${check ? lnCheckHTML(ln, check) : ''}</div>
+    ${pages.length > 1 ? `<div class="ln-dots" aria-label="Page ${ln.i + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === ln.i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+    <div class="ln-nav">${ln.i ? '<button class="btn big" data-act="lnPrev">‹ Back</button>' : ''}<button class="btn primary big" data-act="${last ? 'lnDone' : 'lnNext'}">${last ? end : 'Next ›'}</button></div>
+    ${!last && ln.ret && ln.ret.start ? '<button class="btn ghost" data-act="lnDone">Skip, start the lesson</button>' : ''}`;
+}
+
 // ---- a lesson: 10 questions from the step's mix, one after another, each asked the way its game asks it ----
-function lessonStart(id, crown){
+function lessonStart(id, crown, skipLearn){
   let s = PATH_STEPS.find(x => x.id === id), qs;
+  if (s && !crown && !skipLearn && TEACH[id] && !learned(id) && !stepDone(s)) return lnOpen(id, {start: id});
   if (id === 'mistakes') {
     const pool = mistakesPool(); if (pool.length < MISTAKES_MIN) return toast('No mistakes to review right now');
     s = {id, name: 'Your mistakes', mist: true, unit: (pathCurrent() || PATH_STEPS[PATH_STEPS.length - 1]).unit};
@@ -3903,7 +4779,7 @@ function lessonHTML(d){
   const L = d.lesson, doneQ = L.i - (d.state === 'answer' ? 1 : 0);
   const head = `<div class="ls-top"><button class="btn icon ghost" data-act="lsQuit" aria-label="Stop the lesson">${icon('x')}</button>
     <div class="ls-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${L.qs.length}" aria-valuenow="${doneQ}"><i style="width:${doneQ / L.qs.length * 100}%"></i></div>
-    <span class="ls-combo ${L.combo >= 2 ? 'on' : ''}" title="Right first time in a row">⚡ ${L.combo}</span>${pianoPill()}</div>`;
+    <span class="ls-combo ${L.combo >= 2 ? 'on' : ''}" title="Right first time in a row">⚡ ${L.combo}</span>${TEACH[L.step.id] && !L.crown ? `<button class="btn icon ghost" data-act="lnPeek" aria-label="Learn page">📚</button>` : ''}${pianoPill()}</div>`;
   const kind = `<div class="ls-kind"><span>${KIND(d)}</span><span>${L.crown ? '👑 Crown run · ' : ''}Question ${L.i} of ${L.qs.length}</span></div>`;
   let body;
   if (d.type === 'read') {
@@ -3912,8 +4788,13 @@ function lessonHTML(d){
       <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
       <div class="card pm-card tr-center"><div class="tr-msg">Play this note</div>${msg}<div class="tiny muted">${usePiano('read') ? 'On your piano, any octave' : 'Tap it on the keyboard, any octave'}</div></div>
       ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], {...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)})}</div>`}</div>`;
-  } else body = d.type === 'ear' ? earScreenHTML(d) : gamePlayHTML(d);
+  } else body = d.type === 'ear' ? earScreenHTML(d) : d.type === 'quiz' ? quizHTML(d) : gamePlayHTML(d);
   return head + kind + body;
+}
+function quizHTML(d){
+  const z = d.qz, msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
+  return `<div class="card pm-card qz ${d.state === 'reveal' ? (d.tries ? 'tr-bad' : 'tr-ok') : ''}"><div class="qz-q">${z.q}</div>${z.v || ''}
+    <div class="qz-c">${z.c.map(c => `<button class="btn ${d.state !== 'answer' && c === z.a ? 'primary' : ''} ${d.wrong.has(c) ? 'qz-no' : ''}" data-act="trPick" data-v="${esc(c)}" ${d.state !== 'answer' || d.wrong.has(c) ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>${msg}</div>`;
 }
 function lessonResultHTML(d){
   const s = d.L.step, L = d.L, secs = ms => Math.round(ms / 1000) + 's';
@@ -3942,7 +4823,9 @@ function lessonResultHTML(d){
     <div class="ls-btns"><button class="btn big" data-act="${L.crown ? 'lsCrown' : 'lsStart'}" data-v="${s.id}">Try again</button><button class="btn primary big" data-act="lsHome">Continue</button></div></div>`;
 }
 function pathHTML(){
-  const pool = mistakesPool(), cur = pathCurrent(), ci = cur ? PATH_STEPS.indexOf(cur) : PATH_STEPS.length, X = [0.5, 0.75, 0.92, 0.75, 0.5, 0.25, 0.08, 0.25];
+  const pool = mistakesPool(), cur = pathCurrent(), last = PATH_STEPS.reduce((m, s, i) => stepDone(s) ? i : m, -1),
+    ci = Math.max(cur ? PATH_STEPS.indexOf(cur) : PATH_STEPS.length, PATH_STEPS.findIndex((s, i) => i > last && !(s.mix && s.mix[0][0] === 'quiz'))), // theory steps added behind your progress stay open, and so does your next playing step
+    X = [0.5, 0.75, 0.92, 0.75, 0.5, 0.25, 0.08, 0.25];
   let out = '', j = 0;
   PATH.forEach((u, ui) => {
     const steps = PATH_STEPS.filter(s => s.unit === ui), done = steps.filter(stepDone).length;
@@ -3951,12 +4834,12 @@ function pathHTML(){
     steps.forEach(s => {
       const i = PATH_STEPS.indexOf(s), st = stepStars(s.id), isDone = stepDone(s), open = isDone || i <= ci, isCur = cur === s;
       const crown = stepCrown(s.id), faded = !isCur && stepFaded(s);
-      const cls = !open ? 'lock' : isCur ? 'cur' : faded ? 'fade' : crown ? 'gold' : 'done';
-      const face = !open ? '🔒' : isCur ? (s.chk ? '🏁' : GAME_EMO[s.mix[0][0]]) : s.chk ? '🏁' : crown ? '👑' : icon('check');
+      const cls = !open ? 'lock' : isCur ? 'cur' : !isDone ? 'todo' : faded ? 'fade' : crown ? 'gold' : 'done';
+      const face = !open ? '🔒' : isCur || !isDone ? (s.chk ? '🏁' : GAME_EMO[s.mix[0][0]]) : s.chk ? '🏁' : crown ? '👑' : icon('check');
       const sub = s.chk ? (open ? 'Mixed test of the unit' : 'Opens the next unit') : stepGames(s) + (isDone && !st ? ' · done in free play' : '');
       out += `<div class="pn-row ${isCur ? 'cur' : ''}" style="--x:${X[j++ % X.length]}">
         <button class="pn ${cls}${s.chk ? ' chk' : ''}" data-act="${open ? 'lsStart' : 'lsLocked'}" data-v="${s.id}" aria-label="${esc(s.name)}${open ? '' : ' (locked)'}${faded ? ' (needs a refresh)' : ''}">${face}${st && !crown ? `<span class="st">${starText(st)}</span>` : ''}${faded ? '<span class="pn-badge">refresh</span>' : ''}</button>
-        <div class="pn-lab"><b>${esc(s.name)}</b><span>${sub}</span>${crownAllowed(s) && open ? `<button class="pn-crown" data-act="lsCrown" data-v="${s.id}">👑 Go for the crown</button>` : ''}</div></div>`;
+        <div class="pn-lab"><b>${esc(s.name)}</b><span>${sub}</span>${TEACH[s.id] && open ? `<button class="pn-learn" data-act="lnOpen" data-v="${s.id}">📚 Learn</button>` : ''}${crownAllowed(s) && open ? `<button class="pn-crown" data-act="lsCrown" data-v="${s.id}">👑 Go for the crown</button>` : ''}</div></div>`;
       if (isCur && pool.length >= MISTAKES_MIN) out += `<div class="pn-row" style="--x:${X[j++ % X.length]}">
         <button class="pn mist" data-act="lsStart" data-v="mistakes" aria-label="Your mistakes">🎯</button>
         <div class="pn-lab"><b>Your mistakes</b><span>${pool.length} to fix · about 2 min</span></div></div>`;
@@ -3969,7 +4852,8 @@ function nextCard(){
   if (!s) return `<div class="card pm-card"><div class="tiny muted">THE PATH</div><h3 style="margin:4px 0">All 8 units done 👑</h3><div class="small muted">Replay any step to keep it fresh, or try for three stars everywhere.</div></div>`;
   return `<div class="card pm-card ls-next"><div class="tiny muted" style="letter-spacing:.06em">UP NEXT · UNIT ${s.unit + 1} · ${esc(PATH[s.unit].name).toUpperCase()}</div>
     <h3 style="margin:4px 0 2px">${esc(s.name)}</h3><div class="small muted">${stepGames(s)} · 10 questions · about 3 min</div>
-    <button class="btn primary big" style="margin-top:12px;width:100%" data-act="lsStart" data-v="${s.id}">Start</button>
+    <button class="btn primary big" style="margin-top:12px;width:100%" data-act="lsStart" data-v="${s.id}">${TEACH[s.id] && !learned(s.id) ? '📚 Learn it, then start' : 'Start'}</button>
+    ${TEACH[s.id] && learned(s.id) ? `<button class="btn ghost" style="width:100%;margin-top:6px" data-act="lnOpen" data-v="${s.id}">📚 Read the explanation again</button>` : ''}
     <div class="tiny muted" style="margin-top:8px">7 of 10 right first time opens the next step.</div></div>`;
 }
 const pathScroll = () => setTimeout(() => document.querySelector('.pn-row.cur')?.scrollIntoView({block: 'center'}), 60);
@@ -5247,6 +6131,7 @@ const ACT = {
 
 Object.assign(ACT, TR_ACT, GAME_ACT);
 document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('[data-act=cfKey]'); if (!k) return; e.preventDefault(); cfTap(+k.dataset.n); });
+document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('[data-act=lnKey]'); if (!k) return; e.preventDefault(); synthNote(+k.dataset.n, 90, 0, 0.8); k.classList.add('ok'); setTimeout(() => k.classList.remove('ok'), 250); });
 document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n); });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
