@@ -2211,26 +2211,23 @@ function synthNote(n, v = 90, when = 0, dur = 0.6){
 }
 
 // On-screen keyboard: works as input without a MIDI piano, and shows targets/feedback with one.
-// Keys narrower than ~32 px are hard to hit on a phone: then show a window of the keyboard with ‹ › to move an octave.
-const KB = {};
+// It shows one octave at a time, starting on middle C (Do3 / C4); ‹ › move it an octave. When a note to play or a root is
+// marked outside the view, it moves by octaves to show it.
+const KB = {}, KB_FIT = 8; // white keys in view: C to C
 function pianoKeys(lo, hi, marks = {}, labels = {}){
   let whites = naturals(lo, hi), nav = '';
-  const fit = Math.max(8, Math.floor((Math.min(window.innerWidth || 1000, 1180) - 100) / 32));
-  if (whites.length > fit) {
-    const id = lo + '-' + hi, max = whites.length - fit, at = n => { const i = whites.findIndex(x => x >= n); return i < 0 ? whites.length - 1 : i; };
+  if (whites.length > KB_FIT) {
+    const id = lo + '-' + hi; lo -= lo % 12; hi += (12 - hi % 12) % 12; whites = naturals(lo, hi); // whole octaves, so every view runs C to C
+    const max = whites.length - KB_FIT, at = n => { const i = whites.findIndex(x => x >= n); return i < 0 ? whites.length - 1 : i; };
     const follow = Object.keys(marks).map(Number).filter(n => marks[n] === 'target' || marks[n] === 'root'), fk = follow.join(',');
     let k = KB[id];
-    if (!k) { // start around the note to follow, or the middle; on a C so it's easy to read
-      let st = (follow.length ? at(follow[0]) : Math.floor(whites.length / 2)) - Math.floor(fit / 2);
-      st = Math.max(0, Math.min(max, st)); let cl = st, cr = st; while (cl > 0 && whites[cl] % 12) cl--; while (cr < max && whites[cr] % 12) cr++; const c = whites[cr] % 12 || st - cl <= cr - st ? cl : cr; // nearest C
-      if (!follow.length || (at(follow[0]) >= c && at(follow[0]) < c + fit)) st = c;
-      k = KB[id] = {st, fk};
-    } else if (k.fk !== fk) { // a new note to follow (the next note of a scale, a new root): bring it into view
-      for (const n of follow) { const i = at(n); if (i < k.st) k.st = i - 1; else if (i >= k.st + fit) k.st = i - fit + 2; }
+    if (!k) { let st = Math.min(at(60), max); while (st > 0 && whites[st] % 12) st--; k = KB[id] = {st, fk: null}; } // middle C, or the nearest C below it that fits
+    if (k.fk !== fk) { // a new note to follow (the next note of a scale, a new root): move by octaves until it shows
+      for (const n of follow) { const i = at(n); while (i < k.st) k.st -= 7; while (i >= k.st + KB_FIT) k.st += 7; }
       k.fk = fk;
     }
     k.st = Math.max(0, Math.min(max, k.st));
-    whites = whites.slice(k.st, k.st + fit); hi = whites[whites.length - 1];
+    whites = whites.slice(k.st, k.st + KB_FIT); hi = whites[whites.length - 1];
     nav = [k.st > 0, k.st < max, id];
   }
   const w = 100 / whites.length;
