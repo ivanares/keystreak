@@ -2211,9 +2211,10 @@ function synthNote(n, v = 90, when = 0, dur = 0.6){
 }
 
 // On-screen keyboard: works as input without a MIDI piano, and shows targets/feedback with one.
-// It shows one octave at a time, starting on middle C (Do3 / C4); ‹ › move it an octave. When a note to play or a root is
-// marked outside the view, it moves by octaves to show it.
+// It shows one octave at a time, starting on middle C (Do3 / C4); ‹ › move it one white key. Every new question or exercise
+// starts again on middle C. When a note to play or a root is marked outside the view, it moves by octaves to show it.
 const KB = {}, KB_FIT = 8; // white keys in view: C to C
+function kbHome(){ for (const k in KB) delete KB[k]; } // back to middle C for the next task
 function pianoKeys(lo, hi, marks = {}, labels = {}){
   let whites = naturals(lo, hi), nav = '';
   if (whites.length > KB_FIT) {
@@ -2231,12 +2232,12 @@ function pianoKeys(lo, hi, marks = {}, labels = {}){
     nav = [k.st > 0, k.st < max, id];
   }
   const w = 100 / whites.length;
-  let s = nav ? `<div class="pk-wrap"><button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="-7" ${nav[0] ? '' : 'disabled'} aria-label="Lower keys">‹</button>` : '';
+  let s = nav ? `<div class="pk-wrap"><button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="-1" ${nav[0] ? '' : 'disabled'} aria-label="Lower keys">‹</button>` : '';
   s += `<div class="pk" role="group" aria-label="Keyboard">`;
   whites.forEach((n, i) => s += `<button class="pk-w ${marks[n] || ''}" style="left:${i*w}%;width:${w}%" data-act="trKey" data-n="${n}" aria-label="${noteName(n)}">${labels[n] ? `<span class="lab">${labels[n]}</span>` : n % 12 === 0 ? `<span>${noteName(n, true)}</span>` : ''}</button>`);
   whites.forEach((n, i) => { const b = n + 1; if (b <= hi && i < whites.length - 1 && isBlackKey(b)) s += `<button class="pk-b ${marks[b] || ''}" style="left:${(i+1)*w - w*0.31}%;width:${w*0.62}%" data-act="trKey" data-n="${b}" aria-label="${noteName(b)}">${labels[b] ? `<span class="lab">${labels[b]}</span>` : ''}</button>`; });
   s += '</div>';
-  return nav ? s + `<button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="7" ${nav[1] ? '' : 'disabled'} aria-label="Higher keys">›</button></div>` : s;
+  return nav ? s + `<button class="pk-arr" data-act="kbShift" data-k="${nav[2]}" data-v="1" ${nav[1] ? '' : 'disabled'} aria-label="Higher keys">›</button></div>` : s;
 }
 
 function staffSVG(n, clef){
@@ -2841,6 +2842,7 @@ const GAME_NEXT = {
   },
 };
 function roundNext(d){
+  kbHome();
   if (d.round >= d.total) return gameFinish(d);
   d.round++; d.tries = 0; d.state = 'answer'; d.msg = ''; d.picked = null;
   GAME_NEXT[d.type](d);
@@ -3652,6 +3654,7 @@ function levelRound(type, extra = {}){
 /* ---- ear training: intervals, then naming notes and chords ---- */
 const IV_GROUP = iv => [, '2nd', '2nd', '3rd', '3rd', '4th', 'tritone', '5th', '6th', '6th', '7th', '7th', 'octave'][iv];
 function earNext(d){
+  kbHome();
   const it = d.deal(); d.round++; d.tries = 0; d.state = 'answer'; d.msg = ''; d.mode = it.mode;
   if (it.mode === 'interval') { d.iv = it.iv; d.down = it.down; d.root = d.rootDeal() + (it.down ? 12 : 0); d.target = d.down ? d.root - d.iv : d.root + d.iv;
     d.pick = !!it.pick; if (d.pick) { d.answer = IV_GROUP(d.iv); d.choices = [...new Set(GAME_LEVELS.ear[d.level].iv.map(IV_GROUP))]; } }
@@ -4726,6 +4729,7 @@ function lessonStart(id, crown, skipLearn){
   lessonNext();
 }
 function lessonNext(){
+  kbHome();
   const L = TR.L; if (!L) return;
   if (L.i >= L.qs.length) return lessonFinish();
   let [type, level, item, pc, opt] = L.qs[L.i++];
@@ -5394,6 +5398,7 @@ function cfBodyHTML(){
 }
 function cfUpdate(){ const el = document.getElementById('cfBody'); if (el) el.innerHTML = cfBodyHTML(); else CF.open = false; }
 function cfOpen(){
+  kbHome();
   CF.notes = new Set([...CF.midi]); // keys you're already holding count
   openSheet(`<div class="row between" style="margin-bottom:6px"><h2>What chord is this?</h2><button class="btn icon ghost" data-act="close" aria-label="Close">${icon('x')}</button></div>
     <div id="cfBody">${cfBodyHTML()}</div>`);
