@@ -200,11 +200,22 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .hbar .k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* badges */
 .ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
-.badge{padding:14px 10px;border-radius:16px;background:var(--surface2);text-align:center}
-.badge .ic{font-size:30px;line-height:1.2}
+.badge{padding:14px 10px 12px;border-radius:16px;background:var(--surface2);text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
 .badge b{display:block;font-size:13px;margin-top:4px}
-.badge span{font-size:11px;color:var(--muted)}
-.badge.locked{opacity:.4;filter:grayscale(1)}
+.badge span{font-size:11px;color:var(--muted);line-height:1.35}
+.badge .tier{font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:10px}
+.medal{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:var(--surface);border:3px dashed var(--line);color:var(--muted)}
+.badge.t0 .medal{opacity:.6}
+.t1 .medal{background:radial-gradient(circle at 35% 28%,#f6cfa4,#c07a3e 55%,#8a4f22);border:3px solid #7a431a;color:#3d200a;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.t2 .medal{background:radial-gradient(circle at 35% 28%,#ffffff,#c4cbd3 55%,#8d97a2);border:3px solid #7d8691;color:#2f353c;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.t3 .medal{background:radial-gradient(circle at 35% 28%,#fff6c2,#f0bd2f 55%,#c08a10);border:3px solid #a87708;color:#4a3200;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15),0 0 0 4px rgba(240,189,47,.22)}
+.t1 .tier{color:#b26a2c}.t2 .tier{color:#7d8691}.t3 .tier{color:#c08a10}
+.pips{display:flex;gap:4px;margin-top:6px}.pips i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.pips i:nth-child(1).on{background:#c07a3e}.pips i:nth-child(2).on{background:#a9b2bc}.pips i:nth-child(3).on{background:#f0bd2f}
+.bprog{width:80%;height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 2px}.bprog i{display:block;height:100%;background:var(--accent)}
+.tr-kpis{margin:6px 0 8px}
+.tro-sum{display:flex;gap:10px;font-size:12px;color:var(--muted);font-weight:600}.tp{display:inline-flex;align-items:center;gap:5px}
+.tp i{width:12px;height:12px;border-radius:50%}.tp.t1 i{background:#c07a3e}.tp.t2 i{background:#b3bcc6}.tp.t3 i{background:#f0bd2f}
 /* summary */
 .seg{display:inline-flex;background:var(--surface2);border-radius:12px;padding:3px}
 .seg button{border:0;background:none;padding:8px 16px;border-radius:10px;font:600 13px Inter,system-ui,sans-serif;color:var(--muted);cursor:pointer}
@@ -432,7 +443,8 @@ body.pm-open .tabbar{display:none}
 @media (max-width:899px){.path-wrap{gap:12px}.path-wrap>.path-side{display:contents}.path-side>*{order:-1}.path-side>.side-late{order:1}}
 .path-side{display:grid;gap:12px;align-content:start}
 .path-col{padding-bottom:20px}
-.pu{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:18px;padding:12px 16px;margin:22px 0 4px;background:var(--surface);border:1px solid var(--line)}
+.pu{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:18px;padding:12px 16px;margin:22px 0 4px;background:var(--surface);border:1px solid var(--line);width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pu:not(.open){margin:10px 0 0}.pu-r{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pu-r>svg{width:16px;height:16px;transition:transform .2s}.pu.open .pu-r>svg{transform:rotate(90deg)}
 .pu:first-child{margin-top:0}
 .pu.cur{background:linear-gradient(135deg,#6b4fe0,#c0569a 60%,#e8873a);color:#fff;border-color:transparent}
 .pu.lock{border-style:dashed;color:var(--muted)}
@@ -453,6 +465,12 @@ body.pm-open .tabbar{display:none}
 @keyframes pnPulse{50%{outline-offset:8px}}
 @media (prefers-reduced-motion:reduce){.pn.cur{animation:none}}
 .xp-chip{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:13px;color:var(--train);font-variant-numeric:tabular-nums}.xp-chip.ok{color:var(--good)}
+.g-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.g-dots{display:flex;gap:6px}.g-dot{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--muted);font-weight:700}
+.g-dot i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,var(--surface) 52%,transparent 54%),conic-gradient(var(--train) calc(var(--p) * 360deg),var(--surface2) 0)}
+.g-dot.ok i{background:var(--good);box-shadow:inset 0 0 0 6px color-mix(in srgb,var(--good) 70%,#fff)}.g-dot.now span{color:var(--text)}
+.g-run{display:flex;flex-direction:column;align-items:flex-end;font-size:11px;color:var(--muted);line-height:1.3}.g-run b{font-size:17px;color:var(--text)}
+.goal-hit{text-align:center;border:2px solid var(--good)}.goal-hit h3{margin:4px 0}.goal-hit .g-dots{justify-content:center;margin:10px 0 4px}
 .xp-bar{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden;margin:10px 0 6px}.xp-bar i{display:block;height:100%;border-radius:5px;background:var(--train);transition:width .5s}.xp-bar.ok i{background:var(--good)}
 .xp-card .seg button{padding:5px 8px;font-size:12px}
 .m-tags{display:flex;flex-wrap:wrap;gap:6px}.m-tag{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px}
@@ -1119,55 +1137,83 @@ function levelInfo(total){
   return {lvl, title: LEVELS[Math.min(LEVELS.length-1, Math.floor((lvl-1)/3))], pct:(total-lo)/(hi-lo), toNext: hi-total};
 }
 
+// Trophies: each one has three tiers, bronze, silver and gold; v(a) is how far you are, at the three thresholds.
+const TIERS = ['Bronze', 'Silver', 'Gold'];
 const ACH = [
-  {id:'first', ic:'🎹', t:'First notes', d:'Log your first session', ok:a=>a.n>=1},
-  {id:'s3', ic:'🌱', t:'Warming up', d:'3-day streak', ok:a=>a.best>=3},
-  {id:'s7', ic:'🔥', t:'One week strong', d:'7-day streak', ok:a=>a.best>=7},
-  {id:'s14', ic:'⚡', t:'Fortnight', d:'14-day streak', ok:a=>a.best>=14},
-  {id:'s30', ic:'🏅', t:'Habit formed', d:'30-day streak', ok:a=>a.best>=30},
-  {id:'s100', ic:'💯', t:'Centurion', d:'100-day streak', ok:a=>a.best>=100},
-  {id:'s365', ic:'👑', t:'Year of keys', d:'365-day streak', ok:a=>a.best>=365},
-  {id:'perfect', ic:'✨', t:'Perfect week', d:'Hit your goal every day Mon–Sun', ok:a=>a.perfect},
-  {id:'h10', ic:'⏱️', t:'10 hours', d:'10 hours in total', ok:a=>a.total>=600},
-  {id:'h50', ic:'🎼', t:'50 hours', d:'50 hours in total', ok:a=>a.total>=3000},
-  {id:'h100', ic:'🏆', t:'100 hours', d:'100 hours in total', ok:a=>a.total>=6000},
-  {id:'marathon', ic:'🏃', t:'Marathon', d:'One session of 60+ min', ok:a=>a.longest>=60},
-  {id:'early', ic:'🌅', t:'Early bird', d:'Start before 8 am', ok:a=>a.early},
-  {id:'owl', ic:'🦉', t:'Night owl', d:'Start after 10 pm', ok:a=>a.owl},
-  {id:'allround', ic:'🎨', t:'All-rounder', d:'Practice 5 focus areas', ok:a=>a.focusN>=5},
-  {id:'reflect', ic:'📝', t:'Reflective', d:'Write notes on 10 sessions', ok:a=>a.notes>=10},
-  {id:'ready1', ic:'🎤', t:'Ready to perform', d:'Get a piece performance-ready', ok:a=>a.ready>=1},
-  {id:'ready5', ic:'📚', t:'Repertoire', d:'5 performance-ready pieces', ok:a=>a.ready>=5},
-  {id:'target', ic:'🎯', t:'Up to speed', d:'Reach a piece’s target tempo', ok:a=>a.atTarget},
-  {id:'scale90', ic:'🎼', t:'Even hands', d:'Score 90%+ evenness on a scale', ok:a=>a.scale90},
-  {id:'read30', ic:'👀', t:'Sharp eyes', d:'Read 30 notes in one round', ok:a=>a.read30},
-  {id:'chord10', ic:'🎹', t:'Chord master', d:'10/10 in chord builder', ok:a=>a.chord10},
-  {id:'ear10', ic:'👂', t:'Golden ears', d:'10/10 in ear training', ok:a=>a.ear10},
-  {id:'routine10', ic:'🧭', t:'Creature of habit', d:'Finish 10 guided routines', ok:a=>a.routines>=10},
+  {id:'streak', ic:'🔥', t:'Streak', u:'days in a row', v:a=>a.best, at:[7,30,100]},
+  {id:'hours', ic:'⏱', t:'Practice hours', u:'hours in total', v:a=>Math.floor(a.total/60), at:[10,50,100]},
+  {id:'sessions', ic:'🎹', t:'Sessions', u:'sessions logged', v:a=>a.n, at:[10,100,300]},
+  {id:'perfect', ic:'✨', t:'Perfect weeks', u:'weeks at your goal every day', v:a=>a.perfectN, at:[1,4,12]},
+  {id:'goal', ic:'⚡', t:'Train goal', u:'days you met the Train goal', v:a=>a.goals, at:[5,30,100]},
+  {id:'goalrun', ic:'💯', t:'Goal streak', u:'Train goals in a row', v:a=>a.goalBest, at:[3,14,50]},
+  {id:'path', ic:'🏁', t:'The path', u:'units finished', v:a=>a.units, at:[2,5,8]},
+  {id:'stars', ic:'🎓', t:'Top marks', u:'steps with three stars', v:a=>a.stars3, at:[5,20,45]},
+  {id:'crowns', ic:'👑', t:'Crowns', u:'crowns earned', v:a=>a.crowns, at:[1,10,30]},
+  {id:'marathon', ic:'🏃', t:'Marathon', u:'minutes in one session', v:a=>a.longest, at:[30,60,90]},
+  {id:'allround', ic:'🎨', t:'All-rounder', u:'focus areas practised', v:a=>a.focusN, at:[3,5,7]},
+  {id:'reflect', ic:'📝', t:'Reflective', u:'sessions with notes', v:a=>a.notes, at:[10,50,150]},
+  {id:'ready', ic:'🎤', t:'Repertoire', u:'performance-ready pieces', v:a=>a.ready, at:[1,5,15]},
+  {id:'target', ic:'🎯', t:'Up to speed', u:'pieces at target tempo', v:a=>a.atTarget, at:[1,3,10]},
+  {id:'routine', ic:'🧭', t:'Creature of habit', u:'guided routines', v:a=>a.routines, at:[10,30,100]},
+  {id:'scale', ic:'🎼', t:'Even hands', u:'% evenness on a scale', v:a=>a.scaleBest, at:[80,90,95]},
+  {id:'read', ic:'👀', t:'Sharp eyes', u:'notes read in one round', v:a=>a.readBest, at:[20,30,40]},
+  {id:'chord', ic:'🎲', t:'Chord master', u:'perfect chord rounds', v:a=>a.chord10, at:[1,5,20]},
+  {id:'ear', ic:'👂', t:'Golden ears', u:'perfect ear rounds', v:a=>a.ear10, at:[1,5,20]},
+  {id:'early', ic:'🌅', t:'Early bird', u:'sessions before 8 am', v:a=>a.early, at:[1,10,30]},
+  {id:'owl', ic:'🦉', t:'Night owl', u:'sessions after 10 pm', v:a=>a.owl, at:[1,10,30]},
 ];
+const achTier = (x, a) => x.at.filter(n => x.v(a) >= n).length;
 
+function trophiesHTML(c){
+  const tiers = ACH.map(x => [x, achTier(x, c.a)]), n = t => tiers.filter(([, k]) => k >= t).length;
+  return `<div class="row between wrap" style="margin-bottom:12px;gap:8px"><h3 style="margin:0">Trophies</h3><div class="tro-sum">${[3, 2, 1].map(t => `<span class="tp t${t}"><i></i>${n(t)} ${TIERS[t - 1].toLowerCase()}</span>`).join('')}</div></div>
+    <div class="ach">${tiers.sort((p, q) => q[1] - p[1]).map(([x, k]) => { const v = x.v(c.a), nx = x.at[k], lo = k ? x.at[k - 1] : 0;
+      return `<div class="badge t${k}"><div class="medal">${x.ic}</div><div class="pips">${x.at.map((_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div>
+        <b>${x.t}</b><span class="tier">${k ? TIERS[k - 1] : 'Not yet'}</span>
+        ${nx != null ? `<div class="bprog"><i style="width:${Math.min(100, Math.max(0, (v - lo) / (nx - lo) * 100))}%"></i></div><span>${Math.min(v, nx)} / ${nx}${x.u[0] === '%' ? '' : ' '}${x.u} for ${TIERS[k].toLowerCase()}</span>` : `<span>${x.at[2]}+${x.u[0] === '%' ? '' : ' '}${x.u}</span>`}</div>`; }).join('')}</div>`;
+}
+function pathTally(){ // finished units, steps with three stars, crowns
+  let units = 0, stars3 = 0, crowns = 0;
+  PATH.forEach((u, ui) => { const st = PATH_STEPS.filter(s => s.unit === ui); if (st.length && st.every(stepDone)) units++; });
+  for (const s of PATH_STEPS) { if (!s.chk && stepStars(s.id) >= 3) stars3++; if (stepCrown(s.id)) crowns++; }
+  return {units, stars3, crowns};
+}
+function trainStatsHTML(days30){
+  if (!S.drills.length) return '';
+  const r = goalRun(), x30 = days30.map(d => r.m[key(d)] || 0), les = S.drills.filter(x => x.type === 'lesson'), p = pathTally();
+  const k = (l, v, d) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d muted">${d}</div>` : ''}</div>`;
+  return `<div class="card"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">Train</h3><span class="small muted">goal ${r.g} XP a day</span></div>
+    <div class="kpis tr-kpis">${k('Goal streak', `🔥 ${r.cur}`, `best ${r.best} days`)}${k('Goals met', r.met, `${x30.filter(v => v >= r.g).length} in the last 30 days`)}${k('XP, 30 days', x30.reduce((a, b) => a + b, 0), `${Object.values(r.m).reduce((a, b) => a + b, 0)} in all`)}${k('Lessons', les.length, `${p.units} of ${PATH.length} units · ${p.crowns} 👑`)}</div>
+    ${barChart(x30, days30.map(d => d.toDateString()), {goal: r.g, every: 5, short: days30.map(d => d.getDate() + (d.getDate() === 1 ? ' ' + MON3[d.getMonth()] : '')), title: 'Train XP per day, last 30 days', fmt: v => String(Math.round(v)), wide: true})}</div>`;
+}
+function trophiesQuiet(){ // the first time trophies have tiers, earn what you already have without a pop-up
+  if (S.unlocked._tiers) return;
+  for (const id of compute().unlocked) S.unlocked[id] = S.unlocked[id] || key(today());
+  S.unlocked._tiers = key(today()); save();
+}
 function compute(){
   const day = byDay();
   const st = streaks(day);
   const total = S.sessions.reduce((a,s)=>a+s.minutes,0);
-  const focus = new Set(); let early=false, owl=false, longest=0, notes=0;
+  const focus = new Set(); let early=0, owl=0, longest=0, notes=0;
   for (const s of S.sessions) {
     (s.focus||[]).forEach(f=>focus.add(f));
     if (s.minutes > longest) longest = s.minutes;
     if (s.note && s.note.trim()) notes++;
-    if (s.start) { const h = new Date(s.start).getHours(); if (h < 8 && h >= 4) early = true; if (h >= 22) owl = true; }
+    if (s.start) { const h = new Date(s.start).getHours(); if (h < 8 && h >= 4) early++; if (h >= 22) owl++; }
   }
   // perfect week: any Mon–Sun week with goal met every day
-  let perfect = false;
   const goal = S.settings.goal, weeks = {};
   for (const k in day) if (day[k] >= goal) { const w = key(weekStart(parse(k))); weeks[w] = (weeks[w]||0)+1; }
-  for (const w in weeks) if (weeks[w] >= 7) perfect = true;
+  const perfectN = Object.values(weeks).filter(n => n >= 7).length;
+  let path = {units: 0, stars3: 0, crowns: 0}; try { path = pathTally(); } catch (e) {}
+  const gr = goalRun(), cnt = (t, f) => S.drills.filter(x => x.type === t && f(x)).length, top = (t, f) => S.drills.reduce((m, x) => x.type === t ? Math.max(m, f(x) || 0) : m, 0);
   const plist = pieceList();
-  const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfect,
-    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.some(p => p.target && p.best >= p.target), routines: S.sessions.filter(s => s.routine).length,
-    scale90: S.drills.some(x => x.type === 'scale' && x.even >= 90), read30: S.drills.some(x => x.type === 'read' && x.score >= 30), chord10: S.drills.some(x => x.type === 'chord' && x.score >= 10), ear10: S.drills.some(x => x.type === 'ear' && x.score >= 10)};
-  const unlocked = ACH.filter(x => x.ok(a)).map(x => x.id);
-  return {day, st, total, lvl:levelInfo(total), unlocked};
+  const a = {n:S.sessions.length, best:st.best, total, longest, early, owl, focusN:focus.size, notes, perfectN, goals: gr.met, goalBest: gr.best, ...path,
+    ready: plist.filter(p => p.status === 'ready').length, atTarget: plist.filter(p => p.target && p.best >= p.target).length, routines: S.sessions.filter(s => s.routine).length,
+    scaleBest: top('scale', x => x.even), readBest: top('read', x => x.score), chord10: cnt('chord', x => x.score >= 10), ear10: cnt('ear', x => x.score >= 10)};
+  const unlocked = ACH.flatMap(x => Array.from({length: achTier(x, a)}, (_, i) => x.id + (i + 1)));
+  return {day, st, total, lvl:levelInfo(total), unlocked, a};
 }
 
 /* ============ charts ============ */
@@ -2285,9 +2331,11 @@ function trSave(result){
   const before = compute(), xpBefore = xpOn(key(today()));
   S.drills.push({id: uid(), date: key(today()), ts: Date.now(), xp: freeXP(result), ...result, ...(ROUTED[result.type] ? {inp: routeOf(result.type)} : {})});
   if (result.type !== 'quest') questsPay();
-  if (xpBefore < xpGoal() && xpOn(key(today())) >= xpGoal()) setTimeout(() => toast('🎯 Daily Train goal met!'), 400);
+  const hit = xpBefore < xpGoal() && xpOn(key(today())) >= xpGoal();
   if (S.drills.length > 3000) S.drills.splice(0, S.drills.length - 3000);
   save(); celebrate(before);
+  if (hit) { confetti(); if (result.type !== 'lesson') { const r = goalRun(); setTimeout(() => toast(`🎯 Daily Train goal met! · 🔥 ${r.cur}-day goal streak`), 400); } }
+  return hit;
 }
 
 // ---- input from the piano or the on-screen keys ----
@@ -2425,7 +2473,7 @@ const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
 const hasPianoWanted = () => pianoWanted();
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
 const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
-const drillLabel = x => x.type === 'quest' ? `🏆 Quest: ${QUESTS[x.q] ? QUESTS[x.q].text(QUESTS[x.q].n || xpGoal() * 4) : ''}` : x.type === 'lesson' ? `🎯 ${x.step === 'mistakes' ? 'Your mistakes' : PATH_STEPS.find(s => s.id === x.step)?.name || 'Lesson'}` : GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
+const drillLabel = x => x.type === 'quest' ? `🏆 Quest: ${QUESTS[x.q] ? QUESTS[x.q].text(QUESTS[x.q].n || xpGoal() * 3) : ''}` : x.type === 'lesson' ? `🎯 ${x.step === 'mistakes' ? 'Your mistakes' : PATH_STEPS.find(s => s.id === x.step)?.name || 'Lesson'}` : GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
 const drillScore = x => x.type === 'quest' ? `+${x.xp} XP` : x.type === 'scale' ? `${x.score}%` : x.type === 'read' ? `${x.score} notes` : `${x.score}/${x.total}`;
 const bestLine = (cur, prev, fmt) => prev ? (cur > prev.score ? `🎉 New best (was ${fmt(prev)})` : `Your best: ${fmt(prev)}`) : 'Your first try';
 function trainerHTML(){
@@ -2595,6 +2643,7 @@ const TR_ACT = {
   trGames: () => trGo('games'),
   lsStart: el => lessonStart(el.dataset.v),
   lsCrown: el => lessonStart(el.dataset.v, true),
+  puToggle: el => { const ui = +el.dataset.v; PU[ui] = !puOpen(ui, el.dataset.s); try { localStorage.setItem(PU_KEY, JSON.stringify(PU)); } catch (e) {} trRender(); },
   xpGoal: el => { S.settings.xpGoal = +el.dataset.v; S.settingsUpdated = Date.now(); save(); trRender(); },
   lsHome: () => { trGo('home'); pathScroll(); },
   lsQuit: () => { TR.L = null; trGo('home'); pathScroll(); },
@@ -3808,8 +3857,22 @@ function checkpointQs(s){
 
 // ---- XP: right first time +2 (+1 more while on a run of 3 or more), right after a retry +1, a finished lesson +5/+10/+15
 // by stars. Free play earns XP too. Kept on each saved result; the daily goal counts today's.
-const XP_GOALS = [[20, 'Light'], [40, 'Steady'], [80, 'Keen']];
-const xpGoal = () => S.settings.xpGoal || 40;
+const XP_GOALS = [[60, 'Light'], [120, 'Steady'], [200, 'Keen']];
+const xpGoal = () => { const g = S.settings.xpGoal; return g >= 60 ? g : g === 20 ? 60 : g === 80 ? 200 : 120; }; // the old goals (20/40/80) move up a tier's worth
+const xpDays = () => { const m = {}; for (const x of S.drills) if (x.xp) m[x.date] = (m[x.date] || 0) + x.xp; return m; };
+function goalRun(){ // days in a row at the Train goal (today counts once it's met), the best run, and how many days you've met it
+  const m = xpDays(), g = xpGoal(); let cur = 0, d = today();
+  if ((m[key(d)] || 0) < g) d = addDays(d, -1);
+  while ((m[key(d)] || 0) >= g) { cur++; d = addDays(d, -1); }
+  const ks = Object.keys(m).filter(k => m[k] >= g).sort(); let best = 0, run = 0, prev = null;
+  for (const k of ks) { run = prev && key(addDays(parse(prev), 1)) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; }
+  return {cur, best, met: ks.length, m, g};
+}
+function goalDots(){
+  const {m, g} = goalRun();
+  return `<div class="g-dots">${Array.from({length: 7}, (_, i) => { const d = addDays(today(), i - 6), v = m[key(d)] || 0;
+    return `<div class="g-dot ${v >= g ? 'ok' : ''} ${i === 6 ? 'now' : ''}" title="${d.toDateString()}: ${v} XP"><i style="--p:${Math.min(1, v / g)}"></i><span>${'SMTWTFS'[d.getDay()]}</span></div>`; }).join('')}</div>`;
+}
 const xpOn = k => S.drills.reduce((a, x) => a + (x.date === k ? x.xp || 0 : 0), 0);
 const xpWeek = () => { const from = key(addDays(today(), -6)); return S.drills.reduce((a, x) => a + (x.date >= from ? x.xp || 0 : 0), 0); };
 const freeXP = r => r.type === 'read' ? Math.round((r.score || 0) / 2) : r.type === 'scale' ? 10 : (r.score || 0) * 2;
@@ -3818,6 +3881,7 @@ function goalCard(){
   return `<div class="card pm-card xp-card"><div class="row between"><b>Today’s Train goal</b><span class="xp-chip ${met ? 'ok' : ''}">⚡ ${t} / ${g} XP</span></div>
     <div class="xp-bar ${met ? 'ok' : ''}"><i style="width:${Math.min(100, t / g * 100)}%"></i></div>
     <div class="tiny muted">${met ? '✅ Goal met for today. Anything more is a bonus.' : `${g - t} XP to go · a good lesson gives about 30`} · ${xpWeek()} XP this week</div>
+    ${(() => { const r = goalRun(); return `<div class="g-row">${goalDots()}<div class="g-run"><b>🔥 ${r.cur}</b><span>goal streak</span><span>best ${r.best}</span></div></div>`; })()}
     <div class="row between" style="margin-top:8px"><span class="tiny muted">Daily goal</span><div class="seg" role="group" aria-label="Daily Train goal">${XP_GOALS.map(([v, l]) => `<button class="${g === v ? 'on' : ''}" data-act="xpGoal" data-v="${v}">${l} · ${v}</button>`).join('')}</div></div></div>`;
 }
 // ---- your mistakes: questions you missed in lessons over the last two weeks, until you get them right first time
@@ -3868,7 +3932,7 @@ function questsNow(){
   let hsh = 11; for (const ch of wk) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
   const ids = Object.keys(QUESTS), pick = [];
   while (pick.length < 3) { const id = ids[hsh % ids.length]; if (!pick.includes(id)) pick.push(id); hsh = (hsh * 1103515245 + 12345) >>> 0; }
-  return pick.map(id => { const q = QUESTS[id], n = q.n || xpGoal() * 4, have = Math.min(n, q.have(xs));
+  return pick.map(id => { const q = QUESTS[id], n = q.n || xpGoal() * 3, have = Math.min(n, q.have(xs));
     return {id, n, have, text: q.text(n), ic: q.ic, done: have >= n, paid: xs.some(x => x.type === 'quest' && x.q === id)}; });
 }
 function questsCard(){
@@ -4769,11 +4833,11 @@ function lessonFinish(){
   const curBefore = pathCurrent(), bonus = L.step.mist ? (score ? 5 : 0) : [0, 5, 10, 15][st];
   const used = L.times.reduce((a, b) => a + b, 0), crowned = L.crown && score === total && used <= L.budget;
   L.xp += bonus + (crowned ? 20 : 0); L.used = used; L.crowned = crowned;
-  trSave({type: 'lesson', step: L.id, score, total, combo: L.best, xp: L.xp, ...(crowned ? {crown: true} : {}), ...(L.missed.length ? {miss: L.missed} : {}), ...(L.fixed.length ? {fixed: L.fixed} : {})});
+  const hit = trSave({type: 'lesson', step: L.id, score, total, combo: L.best, xp: L.xp, ...(crowned ? {crown: true} : {}), ...(L.missed.length ? {miss: L.missed} : {}), ...(L.fixed.length ? {fixed: L.fixed} : {})});
   const rt = L.times.length ? L.times.reduce((a, b) => a + b, 0) / L.times.length : 0;
   const now = pathCurrent();
   TR.L = null;
-  trGo('lesson-result', {L, score, total, st, rt, bonus, opened: curBefore && curBefore.id === L.id && now !== curBefore ? now : null});
+  trGo('lesson-result', {L, score, total, st, rt, bonus, hit, opened: curBefore && curBefore.id === L.id && now !== curBefore ? now : null});
 }
 const KIND = d => d.type === 'ear' ? (d.mode === 'chord' ? '👂 Ear · chords' : d.mode === 'note' ? '👂 Ear · notes' : d.pick ? '👂 Listen · how far apart?' : '👂 Ear · intervals') : `${GAME_EMO[d.type]} ${GAME_NAME[d.type]}`;
 function lessonHTML(d){
@@ -4815,7 +4879,7 @@ function lessonResultHTML(d){
       <div class="kpi"><div class="l">Best run</div><div class="v">⚡ ${d.L.best}</div></div>
       <div class="kpi"><div class="l">Avg answer</div><div class="v">${(d.rt / 1000).toFixed(1)}<span class="small muted">s</span></div></div>
     </div>
-    ${(() => { const g = xpGoal(), t = xpOn(key(today())), met = t >= g; return `<div class="card pm-card"><div class="row between small"><b>Today’s Train goal</b><span class="xp-chip ${met ? 'ok' : ''}">${met ? '✅ Met · ' : ''}${t} / ${g} XP</span></div><div class="xp-bar ${met ? 'ok' : ''}" style="margin-bottom:0"><i style="width:${Math.min(100, t / g * 100)}%"></i></div></div>`; })()}
+    ${d.hit ? (() => { const r = goalRun(); return `<div class="card pm-card goal-hit"><div class="tiny muted" style="letter-spacing:.06em">TODAY’S TRAIN GOAL</div><h3>🎉 Goal met: ${r.g} XP</h3><div class="small">🔥 <b>${r.cur}-day goal streak</b>${r.cur >= r.best && r.cur > 1 ? ' · your best yet' : ` · best ${r.best}`}</div>${goalDots()}<div class="tiny muted">${r.met} goal${r.met === 1 ? '' : 's'} met in all · see your trophies in Stats</div></div>`; })() : (() => { const g = xpGoal(), t = xpOn(key(today())), met = t >= g; return `<div class="card pm-card"><div class="row between small"><b>Today’s Train goal</b><span class="xp-chip ${met ? 'ok' : ''}">${met ? '✅ Met · ' : ''}${t} / ${g} XP</span></div><div class="xp-bar ${met ? 'ok' : ''}" style="margin-bottom:0"><i style="width:${Math.min(100, t / g * 100)}%"></i></div></div>`; })()}
     ${crownLine}
     ${s.mist ? `<div class="tiny muted" style="text-align:center">${d.L.fixed.length} fixed (right first time): they leave the list. ${d.total - d.L.fixed.length ? 'The rest stay for next time.' : ''}</div>` : ''}
     ${d.opened ? `<div class="nudge small">🎉 ${s.chk ? `<b>Unit ${s.unit + 2} is open:</b> ${esc(PATH[d.opened.unit].name)}` : `<b>Next up:</b> ${esc(d.opened.name)}`}</div>`
@@ -4823,6 +4887,10 @@ function lessonResultHTML(d){
     ${!L.crown && crownAllowed(s) ? `<button class="btn big crown-btn" data-act="lsCrown" data-v="${s.id}">👑 Go for the crown</button>` : ''}
     <div class="ls-btns"><button class="btn big" data-act="${L.crown ? 'lsCrown' : 'lsStart'}" data-v="${s.id}">Try again</button><button class="btn primary big" data-act="lsHome">Continue</button></div></div>`;
 }
+// a unit you're on (or one with open steps) starts unfolded; finished and locked units start folded. A tap flips it, remembered on this device.
+const PU_KEY = 'keystreak-units';
+let PU = {}; try { PU = JSON.parse(localStorage.getItem(PU_KEY)) || {}; } catch (e) {}
+const puOpen = (ui, state) => ui in PU ? PU[ui] : state === 'cur' || state === 'open';
 function pathHTML(){
   const pool = mistakesPool(), cur = pathCurrent(), last = PATH_STEPS.reduce((m, s, i) => stepDone(s) ? i : m, -1),
     ci = Math.max(cur ? PATH_STEPS.indexOf(cur) : PATH_STEPS.length, PATH_STEPS.findIndex((s, i) => i > last && !(s.mix && s.mix[0][0] === 'quiz'))), // theory steps added behind your progress stay open, and so does your next playing step
@@ -4831,7 +4899,9 @@ function pathHTML(){
   PATH.forEach((u, ui) => {
     const steps = PATH_STEPS.filter(s => s.unit === ui), done = steps.filter(stepDone).length;
     const state = done === steps.length ? 'done' : cur && cur.unit === ui ? 'cur' : steps.some(s => PATH_STEPS.indexOf(s) <= ci) ? 'open' : 'lock';
-    out += `<div class="pu ${state}"><div><small>Unit ${ui + 1}</small><b>${esc(u.name)}</b></div><span class="small">${state === 'done' ? '👑' : state === 'lock' ? '🔒' : `${done} of ${steps.length}`}</span></div>`;
+    const openU = puOpen(ui, state), stars = steps.reduce((a, s) => a + (s.chk ? 0 : stepStars(s.id)), 0), maxS = steps.filter(s => !s.chk).length * 3;
+    out += `<button class="pu ${state} ${openU ? 'open' : ''}" data-act="puToggle" data-v="${ui}" data-s="${state}" aria-expanded="${openU}"><div><small>Unit ${ui + 1}</small><b>${esc(u.name)}</b></div><span class="small pu-r">${state === 'done' ? `★ ${stars}/${maxS}` : state === 'lock' ? `🔒 ${steps.length} steps` : `${done} of ${steps.length}`}${icon('right')}</span></button>`;
+    if (!openU) { j += steps.length; return; }
     steps.forEach(s => {
       const i = PATH_STEPS.indexOf(s), st = stepStars(s.id), isDone = stepDone(s), open = isDone || i <= ci, isCur = cur === s;
       const crown = stepCrown(s.id), faded = !isCur && stepFaded(s);
@@ -5109,7 +5179,6 @@ VIEWS.stats = () => {
   const years = [...new Set(S.sessions.map(s=>+s.date.slice(0,4)))];
   const minY = Math.min(...years, t.getFullYear());
   const weeksSpan = Math.max(1, Math.ceil((t - parse(Object.keys(c.day).sort()[0]))/864e5/7));
-  const unlockedSet = new Set(c.unlocked);
   return `<div class="stack">
     <h1>Stats</h1>
     <div class="kpis">
@@ -5134,9 +5203,9 @@ VIEWS.stats = () => {
       <div class="card"><h3>Most-practiced pieces</h3>${hbars(ag.pieces.slice(0,8))}</div>
       <div class="card"><h3>When you practice</h3>${hbars(ag.tod)}<div class="tiny muted">Based on timed sessions.</div></div>
     </div>
+    ${trainStatsHTML(days30)}
     <div class="card">
-      <div class="row between" style="margin-bottom:12px"><h3 style="margin:0">Achievements</h3><span class="small muted">${c.unlocked.length} / ${ACH.length}</span></div>
-      <div class="ach">${ACH.map(a=>`<div class="badge ${unlockedSet.has(a.id)?'':'locked'}"><div class="ic">${a.ic}</div><b>${a.t}</b><span>${a.d}</span></div>`).join('')}</div>
+      ${trophiesHTML(c)}
     </div>
   </div>`;
 };
@@ -5540,7 +5609,7 @@ function celebrate(before){
   if ((before.day[tk]||0) < g && (after.day[tk]||0) >= g) msgs.push('Daily goal reached!');
   if (after.st.cur > before.st.cur && [3,7,14,30,50,100,200,365].includes(after.st.cur)) msgs.push(`${after.st.cur}-day streak!`);
   const fresh = after.unlocked.filter(id => !S.unlocked[id]);
-  fresh.forEach(id => { S.unlocked[id] = key(today()); const a = ACH.find(x=>x.id===id); msgs.push(`${a.ic} Unlocked: ${a.t}`); });
+  fresh.forEach(id => { S.unlocked[id] = key(today()); const a = ACH.find(x => id === x.id + id.slice(-1)), n = +id.slice(-1); if (a) msgs.push(`${a.ic} ${TIERS[n - 1]} trophy: ${a.t}`); });
   save();
   if (msgs.length) { toast(msgs.join('  ·  ')); confetti(); if (navigator.vibrate) navigator.vibrate([30,40,30]); }
 }
@@ -6281,6 +6350,7 @@ function render(scrollTop){
   if (scrollTop) window.scrollTo(0,0);
 }
 
+trophiesQuiet();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 render();
