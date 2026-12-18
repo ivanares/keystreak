@@ -465,6 +465,10 @@ body.pm-open .tabbar{display:none}
 @keyframes pnPulse{50%{outline-offset:8px}}
 @media (prefers-reduced-motion:reduce){.pn.cur{animation:none}}
 .xp-chip{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:13px;color:var(--train);font-variant-numeric:tabular-nums}.xp-chip.ok{color:var(--good)}
+.recap h3{font-family:Fraunces,Georgia,serif}.recap-l{display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.45}
+.sg-wrap{width:100%}.tr .sg-wrap .staff.sg,.sg-wrap .staff.sg{width:100%;max-width:900px;height:auto;display:block;margin:0 auto}
+.sg-ts{font:800 36px Fraunces,Georgia,serif;fill:var(--text)}
+.sg-count{font:800 40px Fraunces,Georgia,serif;color:var(--train);height:46px;line-height:46px}
 .g-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
 .g-dots{display:flex;gap:6px}.g-dot{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--muted);font-weight:700}
 .g-dot i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,var(--surface) 52%,transparent 54%),conic-gradient(var(--train) calc(var(--p) * 360deg),var(--surface2) 0)}
@@ -1172,6 +1176,46 @@ function trophiesHTML(c){
         <b>${x.t}</b><span class="tier">${k ? TIERS[k - 1] : 'Not yet'}</span>
         ${nx != null ? `<div class="bprog"><i style="width:${Math.min(100, Math.max(0, (v - lo) / (nx - lo) * 100))}%"></i></div><span>${Math.min(v, nx)} / ${nx}${x.u[0] === '%' ? '' : ' '}${x.u} for ${TIERS[k].toLowerCase()}</span>` : `<span>${x.at[2]}+${x.u[0] === '%' ? '' : ' '}${x.u}</span>`}</div>`; }).join('')}</div>`;
 }
+// ---- your week: practice, Train, trophies, where the time went and what you slipped on ----
+function weekRecap(ws){
+  const from = key(ws), to = key(addDays(ws, 6)), inW = k => k >= from && k <= to;
+  const list = S.sessions.filter(s => inW(s.date)), mins = list.reduce((a, s) => a + s.minutes, 0);
+  const pf = key(addDays(ws, -7)), pt = key(addDays(ws, -1)), prevMins = S.sessions.filter(s => s.date >= pf && s.date <= pt).reduce((a, s) => a + s.minutes, 0);
+  const dr = S.drills.filter(x => inW(x.date)), r = goalRun(), days7 = Array.from({length: 7}, (_, i) => key(addDays(ws, i)));
+  const slips = {};
+  dr.forEach(x => (x.miss || []).forEach(m => { const l = mLabel(m); if (l) slips[l] = (slips[l] || 0) + 1; }));
+  const quiet = S.unlocked._tiers;
+  return {from, to, mins, prevMins, days: new Set(list.map(s => s.date)).size,
+    goals: days7.filter(k => k <= key(today()) && (r.m[k] || 0) >= r.gOf(k)).length, xp: dr.reduce((a, x) => a + (x.xp || 0), 0),
+    lessons: dr.filter(x => x.type === 'lesson').length, crowns: dr.filter(x => x.crown).length,
+    tro: Object.entries(S.unlocked).filter(([id, k]) => id[0] !== '_' && inW(k) && k !== quiet).map(([id]) => { const a = ACH.find(x => id === x.id + id.slice(-1)); return a ? `${a.ic} ${TIERS[+id.slice(-1) - 1]} ${a.t}` : ''; }).filter(Boolean),
+    focus: aggregate(list).focus.slice(0, 3).map(([f]) => f), slips: Object.entries(slips).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l]) => l)};
+}
+const RECAP_KEY = 'keystreak-recap';
+function recapHTML(ws, compact){
+  const w = weekRecap(ws); if (!w.mins && !w.xp) return compact ? '' : `<div class="card empty-state small">Nothing logged that week.</div>`;
+  const end = addDays(ws, 6), range = `${ws.getDate()} ${MON3[ws.getMonth()]} – ${end.getDate()} ${MON3[end.getMonth()]}`;
+  const delta = w.prevMins ? Math.round((w.mins - w.prevMins) / w.prevMins * 100) : null;
+  const head = w.days >= 6 ? 'A brilliant week' : w.days >= 4 || w.goals >= 4 ? 'A strong week' : w.days >= 2 ? 'A steady week' : 'A quiet week';
+  const lines = [
+    w.mins ? `🎹 <b>${fmtMin(w.mins)}</b> at the piano on <b>${w.days} of 7 days</b>${delta !== null ? ` · ${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% on the week before` : ''}` : '🎹 No practice logged',
+    w.xp ? `🎯 Train goal met on <b>${w.goals} of 7 days</b> · ${w.xp} XP · ${w.lessons} lesson${w.lessons === 1 ? '' : 's'}${w.crowns ? ` · ${w.crowns} 👑` : ''}` : '',
+    w.tro.length ? `🏆 New trophies: ${w.tro.map(esc).join(', ')}` : '',
+    w.focus.length ? `🎨 Most time on ${w.focus.map(esc).join(', ')}` : '',
+    w.slips.length ? `✏ Slipped most on ${w.slips.map(esc).join(', ')}: they’re in Your mistakes` : '',
+  ].filter(Boolean);
+  return `<div class="card recap"><div class="row between" style="align-items:flex-start"><div><div class="tiny muted" style="letter-spacing:.06em">${compact ? 'LAST WEEK' : 'YOUR WEEK'} · ${range.toUpperCase()}</div><h3 style="margin:2px 0 8px">${head}</h3></div>
+    ${compact ? `<button class="btn icon ghost" data-act="recapHide" data-v="${w.from}" aria-label="Hide last week’s recap">${icon('x')}</button>` : ''}</div>
+    <div class="recap-l">${lines.map(l => `<div>${l}</div>`).join('')}</div>
+    ${compact ? `<button class="btn ghost" style="margin-top:8px" data-act="recapMore" data-v="${w.from}">See the week in Summary</button>` : ''}</div>`;
+}
+// on Today, Monday to Wednesday: last week, until you hide it
+function recapToday(){
+  if ((today().getDay() + 6) % 7 > 2) return '';
+  const ws = addDays(weekStart(today()), -7);
+  try { if (localStorage.getItem(RECAP_KEY) === key(ws)) return ''; } catch (e) {}
+  return recapHTML(ws, true);
+}
 function pathTally(){ // finished units, steps with three stars, crowns
   let units = 0, stars3 = 0, crowns = 0;
   PATH.forEach((u, ui) => { const st = PATH_STEPS.filter(s => s.unit === ui); if (st.length && st.every(stepDone)) units++; });
@@ -1183,7 +1227,7 @@ function trainStatsHTML(days30){
   const r = goalRun(), x30 = days30.map(d => r.m[key(d)] || 0), les = S.drills.filter(x => x.type === 'lesson'), p = pathTally();
   const k = (l, v, d) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d muted">${d}</div>` : ''}</div>`;
   return `<div class="card"><div class="row between wrap" style="margin-bottom:6px"><h3 style="margin:0">Train</h3><span class="small muted">goal ${r.g} XP a day</span></div>
-    <div class="kpis tr-kpis">${k('Goal streak', `🔥 ${r.cur}`, `best ${r.best} days`)}${k('Goals met', r.met, `${x30.filter(v => v >= r.g).length} in the last 30 days`)}${k('XP, 30 days', x30.reduce((a, b) => a + b, 0), `${Object.values(r.m).reduce((a, b) => a + b, 0)} in all`)}${k('Lessons', les.length, `${p.units} of ${PATH.length} units · ${p.crowns} 👑`)}</div>
+    <div class="kpis tr-kpis">${k('Goal streak', `🔥 ${r.cur}`, `best ${r.best} days`)}${k('Goals met', r.met, `${days30.filter(d => (r.m[key(d)] || 0) >= r.gOf(key(d))).length} in the last 30 days`)}${k('XP, 30 days', x30.reduce((a, b) => a + b, 0), `${Object.values(r.m).reduce((a, b) => a + b, 0)} in all`)}${k('Lessons', les.length, `${p.units} of ${PATH.length} units · ${p.crowns} 👑`)}</div>
     ${barChart(x30, days30.map(d => d.toDateString()), {goal: r.g, every: 5, short: days30.map(d => d.getDate() + (d.getDate() === 1 ? ' ' + MON3[d.getMonth()] : '')), title: 'Train XP per day, last 30 days', fmt: v => String(Math.round(v)), wide: true})}</div>`;
 }
 function trophiesQuiet(){ // the first time trophies have tiers, earn what you already have without a pop-up
@@ -2209,7 +2253,7 @@ const dstep = n => Math.floor(n / 12) * 7 + NAT_STEP[n % 12]; // diatonic positi
 const naturals = (lo, hi) => { const a = []; for (let n = lo; n <= hi; n++) if (!isBlackKey(n)) a.push(n); return a; };
 const READ_RANGE = {treble: [60, 81], bass: [40, 60]};      // C4–A5, E2–C4
 const KBD_RANGE = {treble: [60, 83], bass: [36, 60], ear: [48, 83]};
-const DRILL_FOCUS = {scale:'Scales', read:'Sight-reading', ear:'Ear training', chord:'Theory', chordear:'Ear training', interval:'Theory', keysig:'Theory', quiz:'Theory'};
+const DRILL_FOCUS = {sight:'Sight-reading', scale:'Scales', read:'Sight-reading', ear:'Ear training', chord:'Theory', chordear:'Ear training', interval:'Theory', keysig:'Theory', quiz:'Theory'};
 const rnd = n => Math.floor(Math.random() * n);
 const clamp01 = x => Math.max(0, Math.min(100, Math.round(x)));
 
@@ -2329,7 +2373,7 @@ function trGo(screen, d){ TR.screen = screen; TR.d = d || null; trRender(); }
 function trFlash(d, n, ok){ d.flash = {n, ok}; clearTimeout(TR.ft); TR.ft = setTimeout(() => { if (TR.d === d) { d.flash = null; trRender(); } }, 350); }
 function trSave(result){
   const before = compute(), xpBefore = xpOn(key(today()));
-  S.drills.push({id: uid(), date: key(today()), ts: Date.now(), xp: freeXP(result), ...result, ...(ROUTED[result.type] ? {inp: routeOf(result.type)} : {})});
+  S.drills.push({id: uid(), date: key(today()), ts: Date.now(), xp: freeXP(result), g: xpGoal(), ...result, ...(ROUTED[result.type] ? {inp: routeOf(result.type)} : {})});
   if (result.type !== 'quest') questsPay();
   const hit = xpBefore < xpGoal() && xpOn(key(today())) >= xpGoal();
   if (S.drills.length > 3000) S.drills.splice(0, S.drills.length - 3000);
@@ -2344,6 +2388,7 @@ function trNote(n, v, perfT){
   TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add(DRILL_FOCUS[d.type]); TR.heard = n;
   if (d.type === 'scale') scaleNote(d, n, v, perfT);
   else if (d.type === 'read') readNote(d, n, perfT);
+  else if (d.type === 'sight') sightNote(d, n, perfT);
   else if (d.type === 'ear') earNote(d, n);
   else if (d.type === 'chord') chordNoteIn(d, n);
   else if (d.type === 'interval') intervalNoteIn(d, n);
@@ -2354,7 +2399,7 @@ function pianoOnly(d){ // true (and a hint) when this round is on the piano rout
   toast(pianoState() === 'on' ? '🎹 Piano route: answer on your piano' : '🎹 Piano route: connect your piano, or switch to On screen');
   return true;
 }
-function trKeyTap(n){ if (pianoOnly(TR.d)) return; synthNote(n, 80, 0, 0.5); TR.tap = true; try { trNote(n, 80, performance.now()); } finally { TR.tap = false; } }
+function trKeyTap(n, at){ if (pianoOnly(TR.d)) return; synthNote(n, 80, 0, 0.5); TR.tap = true; try { trNote(n, 80, at || performance.now()); } finally { TR.tap = false; } }
 
 // ---- scale checker ----
 function scaleSeq(tonic, mode, oct){
@@ -2406,8 +2451,29 @@ function readWeak(level){
 }
 const readNoteLabel = k => { const [clef, n] = k.split(':'); return `${noteName(+n)}${clef === 'bass' ? ' (bass)' : ''}`; };
 function readNext(d){
-  const it = d.deal(); d.cur = it.clef; d.target = it.n; d.shown = performance.now(); d.slip = false;
+  const it = d.deal(); d.cur = it.clef; d.target = it.n; d.target2 = it.n2; d.got = []; d.shown = performance.now(); d.slip = false;
 }
+// both notes of a grand-staff pair, any order and octave
+function grandHit(d, n){
+  const pc = x => ((x % 12) + 12) % 12, m = [d.target, d.target2].find(t => !d.got.includes(t) && pc(t) === pc(n));
+  if (m == null) return false;
+  d.got.push(m); return true;
+}
+function grandSVG(d){
+  const half = 9, tb = 104, bb = 212, W = 280, x = 176, ink = 'var(--text)';
+  let s = `<svg class="staff" viewBox="0 12 ${W} 230" role="img" aria-label="Play ${noteName(d.target)} and ${noteName(d.target2)}">`;
+  for (const b of [tb, bb]) for (let i = 0; i < 5; i++) s += `<line x1="22" x2="${W - 8}" y1="${b - i * 2 * half}" y2="${b - i * 2 * half}" stroke="${ink}" stroke-width="1.5"/>`;
+  s += `<line x1="22" x2="22" y1="${tb - 72}" y2="${bb}" stroke="${ink}" stroke-width="2.5"/><line x1="${W - 8}" x2="${W - 8}" y1="${tb - 72}" y2="${bb}" stroke="${ink}" stroke-width="1.5"/>`;
+  s += `<text x="28" y="${tb + 14}" class="clef" style="font-size:86px">𝄞</text><text x="30" y="${bb - 18}" class="clef" style="font-size:52px">𝄢</text>`;
+  for (const [n, clef, b] of [[d.target, 'treble', tb], [d.target2, 'bass', bb]]) {
+    const off = dstep(n) - dstep(clef === 'treble' ? 64 : 43), y = b - off * half;
+    for (let l = -2; l >= off; l -= 2) s += `<line x1="${x - 17}" x2="${x + 17}" y1="${b - l * half}" y2="${b - l * half}" stroke="${ink}" stroke-width="1.5"/>`;
+    for (let l = 10; l <= off; l += 2) s += `<line x1="${x - 17}" x2="${x + 17}" y1="${b - l * half}" y2="${b - l * half}" stroke="${ink}" stroke-width="1.5"/>`;
+    s += `<ellipse cx="${x}" cy="${y}" rx="10.5" ry="7.5" transform="rotate(-20 ${x} ${y})" fill="${d.got && d.got.includes(n) ? 'var(--good)' : 'var(--accent)'}"/>`;
+  }
+  return s + '</svg>';
+}
+const readStaff = d => d.cur === 'grand' ? `<div class="tiny muted">grand staff · play both notes</div>${grandSVG(d)}` : `<div class="tiny muted">${d.cur} clef</div>` + staffSVG(d.target, d.cur);
 // on-screen keyboard for the clef in play, wide enough for this level's notes
 function readKeys(d){
   const [lo0, hi0] = GAME_LEVELS.read[d.level].clefs[d.cur];
@@ -2417,6 +2483,11 @@ function readKeys(d){
 }
 function readNote(d, n, perfT){
   if (d.lesson) return lessonReadNote(d, n);
+  if (d.cur === 'grand') {
+    if (grandHit(d, n)) { trFlash(d, n, true); if (d.got.length === 2) { d.score += 2; d.rts.push(perfT - d.shown); d.hint = ''; readNext(d); } }
+    else { d.miss++; d.hint = `✗ You played ${noteName(n)}`; trFlash(d, n, false); }
+    return;
+  }
   const id = d.cur + ':' + d.target;
   if (n !== d.target && ((n - d.target) % 12 + 12) % 12 !== 0) { if (!d.slip) { d.slip = true; (d.missed = d.missed || {})[id] = (d.missed[id] || 0) + 1; } }
   else (d.times = d.times || []).push([id, perfT - d.shown]);
@@ -2588,7 +2659,7 @@ function trainerHTML(){
   else if (sc === 'read') {
     const kr = readKeys(d);
     body = trHeader('🎵 Note reading', true) + `<div class="tr-grid">
-      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
+      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${readStaff(d)}</div>
       <div class="card pm-card tr-center">
         <b class="tr-clock" id="trClock">${Math.ceil(Math.max(0, d.end - Date.now()) / 1000)}s</b>
         <div class="tr-big">${d.score}<small> right</small></div>
@@ -2878,6 +2949,7 @@ const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
 // ---- shared 10-round flow ----
 const GAME_NEXT = {
+  sight: d => { d.ex = d.deal(); d.run = null; d.res = null; },
   quiz: d => { const it = d.deal(), z = QUIZ[it.t][it.i % QUIZ[it.t].length](); d.qz = {...z, c: shuffle([...new Set(z.c)])}; d.wrong = new Set(); },
   chord: d => { const it = d.deal(); d.root = it.root; d.q = it.q; d.pcs = new Set(chordTones(d.root, d.q).map(spPc)); d.sel = new Set(); d.attempted = false; TR.held = new Set(); },
   chordear: d => { d.q = d.deal().q; d.base = d.rootDeal(); d.choices = GAME_LEVELS.chordear[d.level].q; chordPlay(d); },
@@ -2950,6 +3022,169 @@ function intervalNoteIn(d, n){
   else if (n !== d.root) { roundAnswer(d, false, `It was ${noteName(d.target)}`, `You played ${noteName(n)}`); trFlash(d, n, false); }
 }
 
+// ---- sight-reading: a short made-up piece; play each note on its click ----
+// Cells fill each bar: q h h. w (one note), ee (two beamed eighths), q.e (dotted quarter + eighth), r4 r2 (rests).
+const SIGHT_LEN = {q: [1], h: [2], 'h.': [3], w: [4], ee: [.5, .5], 'q.e': [1.5, .5], r4: [1], r2: [2]};
+const SIGHT_W = {q: 4, h: 3, 'h.': 1.5, w: 1.2, ee: 2.5, 'q.e': 2, r4: 1.2, r2: .8};
+function sightGen(L){
+  const ts = L.ts || 4, bars = L.bars || 2, pool = L.pool, out = [];
+  let pi = Math.max(0, Math.min(pool.length - 1, rnd(Math.min(3, pool.length)))), first = true;
+  for (let b = 0; b < bars; b++) {
+    let pos = 0, restBar = false;
+    while (pos < ts) {
+      const left = ts - pos, last = b === bars - 1;
+      let opts = L.cells.filter(c => {
+        const len = SIGHT_LEN[c].reduce((a, x) => a + x, 0);
+        if (len > left || ((c === 'w' || c === 'h.') && pos)) return false;
+        if (c[0] === 'r' && (restBar || first || (last && len === left) || (c === 'r2' && pos % 2))) return false; // no rest to start or end on, one per bar
+        return true;
+      });
+      if (!opts.length) opts = ['q'];
+      let r = Math.random() * opts.reduce((a, c) => a + SIGHT_W[c], 0), c = opts[0];
+      for (const o of opts) if ((r -= SIGHT_W[o]) < 0) { c = o; break; }
+      SIGHT_LEN[c].forEach((d, i) => {
+        if (c[0] === 'r') { out.push({d, r: 1}); return; }
+        if (!first && pool.length > 1) pi = Math.max(0, Math.min(pool.length - 1, pi + [-1, 1, -1, 1, 0, -2, 2][rnd(7)]));
+        out.push({n: pool[pi], d, ...(c === 'ee' ? {g: i + 1} : {})}); first = false;
+      });
+      if (c[0] === 'r') restBar = true;
+      pos += SIGHT_LEN[c].reduce((a, x) => a + x, 0);
+    }
+    out.push({bar: 1});
+  }
+  return {ts, clef: L.clef || 'treble', bpm: L.bpm, notes: out};
+}
+const sightBeats = ex => ex.notes.reduce((a, x) => a + (x.d || 0), 0);
+// the piece on a staff; notes coloured by how you played them, and a cursor that follows the beat
+function sightSVG(d){
+  const ex = d.ex, res = d.res, half = 9, bottom = 104, ref = dstep(ex.clef === 'treble' ? 64 : 43), ink = 'var(--text)';
+  const L = (x1, y1, x2, y2, w = 1.5, c = ink) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
+  const col = i => !res || !res[i] ? ink : res[i].s === 'ok' ? 'var(--good)' : res[i].s === 'early' || res[i].s === 'late' ? 'var(--accent)' : 'var(--danger)';
+  const offOf = n => dstep(n) - ref, yOf = n => bottom - offOf(n) * half;
+  const narrow = matchMedia('(max-width: 640px)').matches, rows = [];
+  let s = '', x = 0, row = -1, beat = 0, beam = null;
+  const lay = [], newRow = () => {
+    if (row >= 0) rows.push([s, x]);
+    row++; s = ex.clef === 'treble' ? `<text x="14" y="${bottom + 14}" class="clef" style="font-size:86px">𝄞</text>` : `<text x="16" y="${bottom - 18}" class="clef" style="font-size:52px">𝄢</text>`;
+    if (!row) s += `<text x="86" y="${bottom - 40}" text-anchor="middle" class="sg-ts">${ex.ts}</text><text x="86" y="${bottom - 4}" text-anchor="middle" class="sg-ts">4</text>`;
+    x = row ? 80 : 110;
+  };
+  newRow();
+  const nw = it => 22 + 30 * Math.sqrt(it.d);
+  ex.notes.forEach((it, i) => {
+    if (it.bar) { s += L(x, bottom - 72, x, bottom, i === ex.notes.length - 1 ? 3 : 1.5); x += 22; return; }
+    if (narrow && i && ex.notes[i - 1].bar) { // a new bar: start a new line if it won't fit on this one
+      let bw = 22, j = i; while (j < ex.notes.length && !ex.notes[j].bar) bw += nw(ex.notes[j++]);
+      if (x + bw > 540) { lay.push({beat, x: x - 22, row}); newRow(); }
+    }
+    const cx = x + 12, c = col(i);
+    lay.push({beat, x: cx, row});
+    if (it.r) {
+      const my = bottom - 36;
+      s += `<g transform="translate(${cx} ${my}) scale(1.8)">${it.d === 2 ? `<rect x="-7" y="-5.5" width="14" height="5.5" fill="${ink}"/>` : `<path d="M-3 -17 l6 8 l-5.5 6.5 l6 8 q-8 -3 -5 8" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`}</g>`;
+    } else {
+      const off = offOf(it.n), y = yOf(it.n), hollow = it.d >= 2;
+      for (let l = -2; l >= off; l -= 2) s += L(cx - 15, bottom - l * half, cx + 15, bottom - l * half);
+      for (let l = 10; l <= off; l += 2) s += L(cx - 15, bottom - l * half, cx + 15, bottom - l * half);
+      s += `<ellipse cx="${cx}" cy="${y}" rx="9.5" ry="6.8" transform="rotate(-20 ${cx} ${y})" fill="${hollow ? 'none' : c}" stroke="${c}" stroke-width="${hollow ? 2.4 : 0}"/>`;
+      if (it.d === 1.5 || it.d === 3) s += `<circle cx="${cx + 16}" cy="${off % 2 === 0 ? y - half : y}" r="2.8" fill="${c}"/>`;
+      if (it.d < 4) {
+        let up = off < 4, end;
+        if (it.g === 1) { const nx = ex.notes[i + 1]; up = (off + offOf(nx.n)) / 2 < 4; end = up ? Math.min(y, yOf(nx.n)) - 46 : Math.max(y, yOf(nx.n)) + 46; beam = {up, end}; }
+        else if (it.g === 2 && beam) { up = beam.up; end = beam.end; }
+        else end = up ? y - 50 : y + 50;
+        const sx = up ? cx + 8.6 : cx - 8.6;
+        s += L(sx, y + (up ? -2 : 2), sx, end, 1.6, c);
+        if (it.g === 1) beam.x = sx;
+        if (it.g === 2 && beam) { s += `<rect x="${beam.x - .8}" y="${up ? end : end - 6}" width="${sx - beam.x + 1.6}" height="6" fill="${ink}"/>`; beam = null; }
+        if (it.d === .5 && !it.g) s += up ? `<path d="M${sx} ${end} q2 11 12 16 q4 6 0 14" fill="none" stroke="${c}" stroke-width="2"/>` : `<path d="M${sx} ${end} q2 -11 12 -16 q4 -6 0 -14" fill="none" stroke="${c}" stroke-width="2"/>`;
+      }
+      if (res && res[i] && res[i].s !== 'ok') s += `<text x="${cx}" y="${bottom + 34}" text-anchor="middle" style="font-size:11px;font-weight:700;fill:${c}">${{early: 'early', late: 'late', wrong: noteName(res[i].n, true), miss: 'missed'}[res[i].s]}</text>`;
+    }
+    x += nw(it); beat += it.d;
+  });
+  lay.push({beat, x: x - 22, row});
+  rows.push([s, x]);
+  d.lay = lay;
+  const W = Math.max(...rows.map(r => r[1])); // every line the same scale, so the notes don't change size between lines
+  return rows.map(([body, rx], ri) => { let lines = ''; for (let i = 0; i < 5; i++) lines += L(8, bottom - i * 2 * half, rx - 22, bottom - i * 2 * half);
+    return `<svg class="staff sg" viewBox="0 16 ${W - 14} 128" role="img" aria-label="${ri ? 'Bar ' + (ri + 1) : `A short piece in ${ex.ts}/4`}">${lines}${body}<rect id="sgCur${ri}" x="-50" y="${bottom - 84}" width="3" height="96" rx="1.5" fill="var(--train)" opacity=".75"/></svg>`; }).join('');
+}
+function sightPlayHTML(d, top, msg){
+  const run = d.run && d.run.on, lv = GAME_LEVELS.sight[d.level], bass = d.ex.clef === 'bass', dis = d.state !== 'answer' ? 'disabled' : '';
+  const side = run ? `<div class="small muted">${d.run.demo ? '🔊 Listen to how it goes' : `Play on the clicks · ${d.ex.bpm} beats a minute`}</div>`
+    : `<div class="row" style="gap:8px;justify-content:center"><button class="btn primary" data-act="sgGo" ${dis}>${d.res ? 'Try again' : '▶ Start'}</button><button class="btn" data-act="sgDemo" ${dis}>🔊 Listen</button></div>
+      <div class="tiny muted" style="margin-top:8px">${lv.any ? 'Any key will do: it’s the rhythm that counts.' : `Play the written notes${usePiano('sight') ? ', any octave' : ''}.`} ${d.ex.ts} clicks count you in.</div>`;
+  return `<div class="tr-grid">
+    <div class="card pm-card tr-center tr-full">${top}<div class="sg-wrap">${sightSVG(d)}</div>${run ? '<div class="sg-count" id="sgCount" aria-live="polite"></div>' : ''}${msg}</div>
+    <div class="card pm-card tr-center tr-full">${side}</div>
+    ${usePiano('sight') ? '' : `<div class="tr-full">${pianoKeys(bass ? 48 : 60, bass ? 60 : 72, fb(d))}</div>`}</div>`;
+}
+// when a sound scheduled at AudioContext time tc reaches you, on the performance.now() clock (taps and MIDI use that clock)
+function sightPerf(c, tc){
+  try { const ot = c.getOutputTimestamp && c.getOutputTimestamp(); if (ot && ot.performanceTime) return ot.performanceTime + (tc - ot.contextTime) * 1000; } catch(e){}
+  return performance.now() - (c.currentTime - tc) * 1000 + (c.outputLatency || c.baseLatency || 0) * 1000;
+}
+function sightClick(c, t, accent){
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(accent ? 1760 : 1100, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.7 : 0.4, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
+}
+function sightGo(d, demo){
+  if (d.run && d.run.on) return;
+  audioUnlock();
+  TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add('Sight-reading');
+  const c = MET.ctx, ex = d.ex, b = 60 / ex.bpm, t0 = c.currentTime + 0.3, start = t0 + ex.ts * b, total = sightBeats(ex);
+  for (let k = 0; k < ex.ts + total; k++) sightClick(c, t0 + k * b, k % ex.ts === 0); // the count-in, then the beat all the way through
+  const exp = []; let beat = 0;
+  ex.notes.forEach((it, i) => {
+    if (it.bar) return;
+    if (!it.r) { exp.push({i, n: it.n, t: sightPerf(c, start + beat * b)}); if (demo) synthNote(it.n, 85, start + beat * b - c.currentTime - 0.02, it.d * b * 0.9); }
+    beat += it.d;
+  });
+  d.run = {on: true, demo, exp, hits: [], beatMs: b * 1000, t0: sightPerf(c, start)};
+  d.res = null; d.msg = '';
+  clearTimeout(d.tm);
+  d.tm = setTimeout(() => { if (TR.d !== d || !d.run) return; if (demo) d.run.on = false; else sightEval(d); trRender(); }, (start - c.currentTime + total * b) * 1000 + 450);
+  trRender(); requestAnimationFrame(sightAnim);
+}
+function sightAnim(){
+  const d = TR.d; if (!TR.open || !d || d.type !== 'sight' || !d.run || !d.run.on) return;
+  const r = d.run, bt = (performance.now() - r.t0) / r.beatMs, cnt = document.getElementById('sgCount');
+  if (cnt) cnt.textContent = bt < 0 ? String(Math.min(d.ex.ts, Math.floor(bt + d.ex.ts) + 1)) : '';
+  if (d.lay) {
+    const L = d.lay; let k = 0; while (k < L.length - 2 && L[k + 1].beat <= bt) k++;
+    const a = L[k], z = L[k + 1] || a, f = z.beat > a.beat && z.row === a.row ? Math.max(0, Math.min(1, (bt - a.beat) / (z.beat - a.beat))) : 0;
+    document.querySelectorAll('[id^=sgCur]').forEach(el => el.setAttribute('x', bt < 0 || +el.id.slice(5) !== a.row ? -50 : a.x - 12 + (z.x - a.x) * f));
+  }
+  requestAnimationFrame(sightAnim);
+}
+function sightNote(d, n, perfT){
+  if (!d.run || !d.run.on || d.run.demo || d.state !== 'answer') return;
+  d.run.hits.push({n, t: perfT});
+}
+// match each written note to the nearest key you played. A steady delay (your device's latency) is taken out first.
+function sightEval(d){
+  const r = d.run, beat = r.beatMs, W = Math.min(beat * 0.5, 420), tol = Math.max(beat * 0.2, 90), any = GAME_LEVELS.sight[d.level].any;
+  r.on = false;
+  const near = r.exp.map(e => { let b = null; for (const h of r.hits) { const o = h.t - e.t; if (Math.abs(o) <= W && (b === null || Math.abs(o) < Math.abs(b))) b = o; } return b; }).filter(x => x !== null).sort((a, b) => a - b);
+  const med = near.length >= 2 ? near[Math.floor(near.length / 2)] : 0, bias = Math.abs(med) <= 160 ? med : 0;
+  const used = new Set(), res = {};
+  for (const e of r.exp) {
+    let bi = -1, bo = null;
+    r.hits.forEach((h, k) => { if (used.has(k)) return; const o = h.t - bias - e.t; if (Math.abs(o) <= W && (bo === null || Math.abs(o) < Math.abs(bo))) { bo = o; bi = k; } });
+    if (bi < 0) { res[e.i] = {s: 'miss'}; continue; }
+    used.add(bi); const hn = r.hits[bi].n, pitch = any || ((hn - e.n) % 12 + 12) % 12 === 0;
+    res[e.i] = {s: !pitch ? 'wrong' : Math.abs(bo) <= tol ? 'ok' : bo < 0 ? 'early' : 'late', n: hn};
+  }
+  d.res = res;
+  const N = r.exp.length, cnt = s => r.exp.filter(e => res[e.i].s === s).length, good = cnt('ok'), extra = r.hits.length - used.size;
+  const bits = [cnt('late') && `${cnt('late')} late`, cnt('early') && `${cnt('early')} early`, cnt('wrong') && `${cnt('wrong')} wrong note${cnt('wrong') > 1 ? 's' : ''}`, cnt('miss') && `${cnt('miss')} missed`, extra > 0 && `${extra} extra`].filter(Boolean).join(' · ');
+  const ok = good === N && extra <= 0;
+  roundAnswer(d, ok, ok ? `All ${N} notes on time` : 'on to the next one', `${good} of ${N} right${bits ? ' · ' + bits : ''}`);
+}
+
 // ---- today's challenge: a different game each day ----
 const CHALLENGES = [
   ['chord', 'Play 8 of 10 chords right first time', x => x.score >= 8],
@@ -2959,6 +3194,7 @@ const CHALLENGES = [
   ['interval', 'Play 8 of 10 intervals by name', x => x.score >= 8],
   ['keysig', 'Name 8 of 10 key signatures', x => x.score >= 8],
   ['scale', 'Score 80% on any scale', x => x.score >= 80],
+  ['sight', 'Play 7 of 10 sight-reading pieces right first time', x => x.score >= 7],
 ];
 function todaysChallenge(){
   const pool = CHALLENGES.filter(c => c[0] !== 'scale' || hasPiano()), k = key(today());
@@ -2967,6 +3203,7 @@ function todaysChallenge(){
   return {type: c[0], text: c[1], done: S.drills.some(x => x.date === k && x.type === c[0] && c[2](x))};
 }
 const GAME_INFO = {
+  sight: ['👀', 'Sight-reading', 'Short pieces of sheet music: play each note right on the beat, with the clicks.'],
   chord: ['🎹', 'Chord builder', 'A chord name appears: play it, in any octave or inversion.'],
   chordear: ['🎧', 'Chord ear', 'Hear a chord and say what kind it is.'],
   interval: ['📏', 'Intervals by name', 'Play the interval asked for, above the note shown.'],
@@ -2995,6 +3232,7 @@ function gameSetupHTML(t){
     chordear: 'It plays the chord together, then note by note. 🔊 Turn your sound on.',
     interval: `Play the note that is that interval away from the one shown${usePiano('interval') ? ', on your piano' : ''}.`,
     keysig: 'Sharps and flats at the start of the staff tell you the key. Pick the one that matches.',
+    sight: `Press Start: the clicks count you in, then keep the beat. Play each note on its click${usePiano('sight') ? ' on your piano' : ''}. 🔊 Listen plays it for you first.`,
   }[t];
   return trHeader(`${ic} ${name}`, true) + `<div class="tr-grid">
     <div class="card pm-card">${opts}<div class="small muted" style="margin-top:${opts ? 12 : 0}px">${txt} ${how}</div></div>
@@ -3005,6 +3243,7 @@ function gamePlayHTML(d){
   const [ic, name] = GAME_INFO[d.type], top = d.lesson ? '' : `<div class="small muted">Round <b>${d.round}</b> of ${d.total} · score <b>${d.score}</b>${d.tries && d.state === 'answer' ? ` · tries left ${3 - d.tries}` : ''}</div>`;
   const msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
   let main = '', side = '', keys = '';
+  if (d.type === 'sight') return (d.lesson ? '' : trHeader(`${ic} ${name}`, true)) + sightPlayHTML(d, top, msg);
   if (d.type === 'chord') {
     const reveal = d.state === 'reveal' ? Object.fromEntries(chordTones(d.root, d.q).map(t => { let n = 60 + spPc(t); if (n < 60 + spPc(d.root)) n += 12; return [n, 'ok']; })) : {};
     const marks = {...Object.fromEntries([...d.sel].map(n => [n, 'target'])), ...reveal};
@@ -3042,6 +3281,8 @@ function gamesHTML(sc, d){
   return part === 'setup' ? gameSetupHTML(t) : part === 'result' ? gameResultHTML(d) : gamePlayHTML(d);
 }
 const GAME_ACT = {
+  sgGo: () => { const d = TR.d; if (d && d.type === 'sight' && d.state === 'answer') sightGo(d, false); },
+  sgDemo: () => { const d = TR.d; if (d && d.type === 'sight' && d.state === 'answer') sightGo(d, true); },
   trLevel: el => { TR.lv[el.dataset.k + (routeOf(el.dataset.k) || '')] = +el.dataset.v; trRender(); },
   trRoute: el => { ROUTE[el.dataset.k] = el.dataset.v; trRender(); },
   trLevelUp: el => { TR.lv[el.dataset.k + (routeOf(el.dataset.k) || '')] = +el.dataset.v; ACT.trStart({dataset: {v: el.dataset.k}}); },
@@ -3573,13 +3814,25 @@ function makeDeck(items, keyOf = x => JSON.stringify(x)){
 const ALL_IV = [1,2,3,4,5,6,7,8,9,10,11,12];
 const WHITE_ROOTS = CHORD_ROOTS.filter(r => r[1] === 0);
 const EAR_CHORDS = ['maj', 'min', 'dim', 'aug'];
+const SIGHT_CD = [60, 62, 64, 65, 67], SIGHT_OCT = [60, 62, 64, 65, 67, 69, 71, 72];
 const GAME_LEVELS = {
+  sight: [
+    {name: 'Rhythm: quarter and half notes, any key', any: true, pool: [60], cells: ['q', 'h'], bpm: 72},
+    {name: 'Rhythm: + whole notes and rests, any key', any: true, pool: [60], cells: ['q', 'h', 'w', 'r4', 'r2'], bpm: 72},
+    {name: 'Read and play: C D E F G', pool: SIGHT_CD, cells: ['q', 'h'], bpm: 66},
+    {name: '+ dotted halves, whole notes and rests', pool: SIGHT_CD, cells: ['q', 'h', 'h.', 'w', 'r4'], bpm: 66},
+    {name: 'Eighth notes', pool: SIGHT_CD, cells: ['q', 'h', 'ee', 'r4'], bpm: 60},
+    {name: 'Dotted quarter and eighth, C to C', pool: SIGHT_OCT, cells: ['q', 'h', 'ee', 'q.e', 'r4'], bpm: 60},
+    {name: '3/4 time, C to C', ts: 3, bars: 3, pool: SIGHT_OCT, cells: ['q', 'h', 'h.', 'ee', 'r4'], bpm: 66},
+    {name: 'Bass clef: C D E F G', clef: 'bass', pool: [48, 50, 52, 53, 55], cells: ['q', 'h', 'ee', 'w', 'r4'], bpm: 60},
+  ],
   read: [
     {name: 'Treble clef, notes on the staff', clefs: {treble: [64, 77]}},
     {name: 'Treble clef + ledger lines', clefs: {treble: [57, 84]}},
     {name: 'Bass clef, notes on the staff', clefs: {bass: [43, 57]}},
     {name: 'Bass clef + ledger lines', clefs: {bass: [36, 64]}},
     {name: 'Both clefs, mixed', clefs: {treble: [57, 84], bass: [36, 64]}},
+    {name: 'Grand staff: both hands at once', grand: true, clefs: {grand: [43, 77]}},
   ],
   ear: [
     {name: '3rds, 5ths and octaves', iv: [3, 4, 7, 12]},
@@ -3681,6 +3934,11 @@ const levelBadge = t => `${ROUTED[t] ? (routeOf(t) === 'piano' ? '🎹 ' : '📱
 function dealerFor(type, lv){
   if (type === 'quiz') return makeDeck(QUIZ[lv].map((_, i) => ({t: lv, i})), x => x.i);
   const L = GAME_LEVELS[type][lv], items = [];
+  if (type === 'sight') return () => sightGen(L);
+  if (type === 'read' && L.grand) { // a treble note and a bass note together, never the same letter
+    naturals(64, 77).forEach(n => naturals(43, 57).forEach(n2 => { if (n % 12 !== n2 % 12) items.push({clef: 'grand', n, n2}); }));
+    return makeDeck(items, x => x.n + '-' + x.n2);
+  }
   if (type === 'read') {
     const weak = readWeak(lv);
     for (const [clef, [lo, hi]] of Object.entries(L.clefs)) naturals(lo, hi).forEach(n => { const it = {clef, n}, w = weak[clef + ':' + n] || 0; items.push(it); for (let i = 0; i < Math.min(2, w); i++) items.push(it); });
@@ -3777,12 +4035,14 @@ const PATH = [
     {id: 'thands', name: 'Hands and fingers', mix: [['quiz', 'thands', 10]]},
     {id: 'u1a', name: 'Notes on the treble staff', mix: [['read', 0, 10]]},
     {id: 'tlen', name: 'Note lengths', mix: [['quiz', 'tlen', 10]]},
+    {id: 's1', name: 'Play the rhythm', mix: [['sight', 0, 10]]},
     {id: 'u1b', name: 'Steps and skips', mix: [['interval', 0, 10]]},
     {id: 'u1c', name: 'Hear 3rds, 5ths and octaves', mix: [['ear', 0, 7, 'pick'], ['interval', 0, 3]]},
     {id: 'u1d', name: 'Major chords', mix: [['chord', 0, 10]]},
   ]},
   {name: 'Chords begin', steps: [
     {id: 'tbar', name: 'Counting a bar', mix: [['quiz', 'tbar', 10]]},
+    {id: 's2', name: 'Long notes and rests', mix: [['sight', 1, 10]]},
     {id: 'u2a', name: 'Major or minor?', mix: [['chordear', 0, 7], ['chord', 0, 3]]},
     {id: 'u2b', name: 'Major and minor chords', mix: [['chord', 1, 7], ['chordear', 0, 3]]},
     {id: 'tacc', name: 'Sharps, flats and naturals', mix: [['quiz', 'tacc', 10]]},
@@ -3792,6 +4052,7 @@ const PATH = [
   {name: 'Down low', steps: [
     {id: 'u3a', name: 'Notes on the bass staff', mix: [['read', 2, 10]]},
     {id: 'tgrand', name: 'Both hands on paper', mix: [['quiz', 'tgrand', 10]]},
+    {id: 's3', name: 'Read and play: C to G', mix: [['sight', 2, 10]]},
     {id: 'u3b', name: 'Hear 2nds and 4ths', mix: [['ear', 1, 7, 'pick'], ['interval', 0, 3]]},
     {id: 'trest', name: 'Rests', mix: [['quiz', 'trest', 10]]},
     {id: 'u3c', name: 'Minor intervals', mix: [['interval', 1, 7], ['ear', 1, 3, 'pick']]},
@@ -3800,6 +4061,7 @@ const PATH = [
   {name: 'Wider ears', steps: [
     {id: 'u4a', name: 'Hear diminished chords', mix: [['chordear', 1, 8], ['chord', 2, 2]]},
     {id: 'tdots', name: 'Dots and ties', mix: [['quiz', 'tdots', 10]]},
+    {id: 's4', name: 'Dotted halves and rests', mix: [['sight', 3, 10]]},
     {id: 'u4b', name: 'Bass clef ledger lines', mix: [['read', 3, 10]]},
     {id: 'u4c', name: 'Key signatures: up to 4', mix: [['keysig', 1, 10]]},
     {id: 'tdyn', name: 'Loud and soft', mix: [['quiz', 'tdyn', 10]]},
@@ -3812,12 +4074,14 @@ const PATH = [
     {id: 'u5c', name: 'Every interval above', mix: [['interval', 2, 8], ['ear', 2, 2, 'pick']]},
     {id: 'ttempo', name: 'Tempo words', mix: [['quiz', 'ttempo', 10]]},
     {id: 'u5d', name: 'Both clefs', mix: [['read', 4, 10]]},
+    {id: 'u5e', name: 'Both hands at once', mix: [['read', 5, 10]]},
   ]},
   {name: 'Every key', steps: [
     {id: 'u6a', name: 'All major keys', mix: [['keysig', 2, 10]]},
     {id: 'tfing', name: 'Scale fingering', mix: [['quiz', 'tfing', 10]]},
     {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8, 'pick'], ['interval', 2, 2]]},
     {id: 'teighth', name: 'Eighth notes and 6/8', mix: [['quiz', 'teighth', 10]]},
+    {id: 's5', name: 'Play eighth notes', mix: [['sight', 4, 10]]},
     {id: 'u6c', name: 'Intervals above or below', mix: [['interval', 3, 8], ['ear', 3, 2]]},
     {id: 'u6d', name: 'Hear them going down', mix: [['ear', 4, 10]]},
   ]},
@@ -3826,20 +4090,23 @@ const PATH = [
     {id: 'u7a', name: 'Build 7th chords', mix: [['chord', 4, 8], ['chordear', 3, 2]]},
     {id: 'u7b', name: 'Hear 7th chords', mix: [['chordear', 3, 8], ['chord', 4, 2]]},
     {id: 'u7c', name: 'Major and minor keys', mix: [['keysig', 3, 10]]},
+    {id: 's6', name: 'Dotted rhythms', mix: [['sight', 5, 10]]},
     {id: 'tprog', name: 'Chords in a key', mix: [['quiz', 'tprog', 10]]},
     {id: 'u7d', name: 'Every chord by ear', mix: [['chordear', 4, 10]]},
   ]},
   {name: 'Golden ears', steps: [
     {id: 'tsigns', name: 'Signs in the music', mix: [['quiz', 'tsigns', 10]]},
     {id: 'u8a', name: 'Name the note after a C', mix: [['ear', 5, 10]]},
+    {id: 's7', name: 'Three beats in a bar', mix: [['sight', 6, 10]]},
+    {id: 's8', name: 'Bass clef melodies', mix: [['sight', 7, 10]]},
     {id: 'tenh', name: 'One note, two names', mix: [['quiz', 'tenh', 10]]},
     {id: 'u8b', name: 'Name the chord by ear', mix: [['ear', 6, 10]]},
     {id: 'u8c', name: 'Perfect pitch', mix: [['ear', 7, 10]]},
   ]},
 ];
 const PATH_STEPS = PATH.flatMap((u, ui) => [...u.steps.map(s => ({...s, unit: ui})), {id: `u${ui + 1}x`, name: 'Checkpoint', chk: true, unit: ui}]);
-const GAME_NAME = {read: 'Note reading', ear: 'Ear training', interval: 'Intervals', chord: 'Chord builder', chordear: 'Chord ear', keysig: 'Key signatures', quiz: 'Theory quiz'};
-const GAME_EMO = {read: '🎵', ear: '👂', interval: '📏', chord: '🎹', chordear: '🎧', keysig: '🔑', quiz: '📚'};
+const GAME_NAME = {sight: 'Sight-reading', read: 'Note reading', ear: 'Ear training', interval: 'Intervals', chord: 'Chord builder', chordear: 'Chord ear', keysig: 'Key signatures', quiz: 'Theory quiz'};
+const GAME_EMO = {sight: '👀', read: '🎵', ear: '👂', interval: '📏', chord: '🎹', chordear: '🎧', keysig: '🔑', quiz: '📚'};
 const lessonStars = (score, total) => score >= total ? 3 : score >= total - 1 ? 2 : score >= Math.ceil(total * 0.7) ? 1 : 0;
 const stepStars = id => S.drills.filter(x => x.type === 'lesson' && x.step === id).reduce((m, x) => Math.max(m, lessonStars(x.score, x.total)), 0);
 const stepFree = s => !s.chk && bestStars(s.mix[0][0], s.mix[0][1]) >= 2; // already beaten in free play
@@ -3859,19 +4126,21 @@ function checkpointQs(s){
 // by stars. Free play earns XP too. Kept on each saved result; the daily goal counts today's.
 const XP_GOALS = [[60, 'Light'], [120, 'Steady'], [200, 'Keen']];
 const xpGoal = () => { const g = S.settings.xpGoal; return g >= 60 ? g : g === 20 ? 60 : g === 80 ? 200 : 120; }; // the old goals (20/40/80) move up a tier's worth
-const xpDays = () => { const m = {}; for (const x of S.drills) if (x.xp) m[x.date] = (m[x.date] || 0) + x.xp; return m; };
+// each result keeps the goal you had when you earned it (g), so changing the goal later doesn't rewrite past days
+const xpDays = () => { const m = {}, gd = {}; for (const x of S.drills) { if (x.xp) m[x.date] = (m[x.date] || 0) + x.xp; if (x.g) gd[x.date] = x.g; } return {m, gd}; };
 function goalRun(){ // days in a row at the Train goal (today counts once it's met), the best run, and how many days you've met it
-  const m = xpDays(), g = xpGoal(); let cur = 0, d = today();
-  if ((m[key(d)] || 0) < g) d = addDays(d, -1);
-  while ((m[key(d)] || 0) >= g) { cur++; d = addDays(d, -1); }
-  const ks = Object.keys(m).filter(k => m[k] >= g).sort(); let best = 0, run = 0, prev = null;
+  const {m, gd} = xpDays(), g = xpGoal(), tk = key(today()), gOf = k => k === tk ? g : gd[k] || g, hit = k => (m[k] || 0) >= gOf(k);
+  let cur = 0, d = today();
+  if (!hit(key(d))) d = addDays(d, -1);
+  while (hit(key(d))) { cur++; d = addDays(d, -1); }
+  const ks = Object.keys(m).filter(hit).sort(); let best = 0, run = 0, prev = null;
   for (const k of ks) { run = prev && key(addDays(parse(prev), 1)) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; }
-  return {cur, best, met: ks.length, m, g};
+  return {cur, best, met: ks.length, m, g, gOf};
 }
 function goalDots(){
-  const {m, g} = goalRun();
-  return `<div class="g-dots">${Array.from({length: 7}, (_, i) => { const d = addDays(today(), i - 6), v = m[key(d)] || 0;
-    return `<div class="g-dot ${v >= g ? 'ok' : ''} ${i === 6 ? 'now' : ''}" title="${d.toDateString()}: ${v} XP"><i style="--p:${Math.min(1, v / g)}"></i><span>${'SMTWTFS'[d.getDay()]}</span></div>`; }).join('')}</div>`;
+  const {m, gOf} = goalRun();
+  return `<div class="g-dots">${Array.from({length: 7}, (_, i) => { const d = addDays(today(), i - 6), k = key(d), v = m[k] || 0, g = gOf(k);
+    return `<div class="g-dot ${v >= g ? 'ok' : ''} ${i === 6 ? 'now' : ''}" title="${d.toDateString()}: ${v} of ${g} XP"><i style="--p:${Math.min(1, v / g)}"></i><span>${'SMTWTFS'[d.getDay()]}</span></div>`; }).join('')}</div>`;
 }
 const xpOn = k => S.drills.reduce((a, x) => a + (x.date === k ? x.xp || 0 : 0), 0);
 const xpWeek = () => { const from = key(addDays(today(), -6)); return S.drills.reduce((a, x) => a + (x.date >= from ? x.xp || 0 : 0), 0); };
@@ -3896,11 +4165,12 @@ function mistakesPool(){
 }
 function mLabel(m){
   const it = m.item || {}, sig = n => `${Math.abs(n)} ${n >= 0 ? 'sharp' : 'flat'}${Math.abs(n) === 1 ? '' : 's'}`;
-  if (m.type === 'read') return `${noteName(it.n)}${it.clef === 'bass' ? ' (bass clef)' : ''}`;
+  if (m.type === 'read') return it.clef === 'grand' ? `${noteName(it.n)} + ${noteName(it.n2)}` : `${noteName(it.n)}${it.clef === 'bass' ? ' (bass clef)' : ''}`;
   if (m.type === 'interval') return `${INTERVALS[it.iv]} ${it.down ? 'below' : 'above'}`;
   if (m.type === 'ear') return it.mode === 'chord' ? `${chordWords(it.root, it.q)} chord by ear` : it.mode === 'note' ? `${pcName(m.pc ?? 0)} by ear` : `${INTERVALS[it.iv]}${it.down ? ' down' : ''} by ear`;
   if (m.type === 'chord') return `Build ${chordWords(it.root, it.q)}`;
   if (m.type === 'chordear') return `${CHORDS[it.q]?.name} chord by ear`;
+  if (m.type === 'sight') return `Sight-reading, level ${(m.level ?? 0) + 1}`;
   if (m.type === 'quiz') return `${PATH_STEPS.find(s => s.id === it.t)?.name || 'Theory'} question`;
   if (m.type === 'keysig') return `${sig(it.k?.[1] || 0)}${it.minor ? ' (minor)' : ''}`;
   return GAME_NAME[m.type] || '';
@@ -3968,7 +4238,7 @@ function fadeCard(){
 }
 // ---- crowns: a ★★★ step replayed against the clock: all 10 right first time, inside the time allowed
 const stepCrown = id => S.drills.some(x => x.type === 'lesson' && x.step === id && x.crown);
-const qLimit = d => d.type === 'quiz' ? 10 : d.type === 'read' ? 3 : d.type === 'keysig' || d.type === 'interval' ? 4.5 : d.type === 'chord' ? 6 : d.type === 'ear' && d.mode === 'chord' ? 7 : 5.5;
+const qLimit = d => d.type === 'sight' ? (d.ex ? (d.ex.notes.reduce((a, x) => a + (x.d || 0), 0) + d.ex.ts) * 60 / d.ex.bpm + 5 : 15) : d.type === 'quiz' ? 10 : d.type === 'read' ? (d.cur === 'grand' ? 5 : 3) : d.type === 'keysig' || d.type === 'interval' ? 4.5 : d.type === 'chord' ? 6 : d.type === 'ear' && d.mode === 'chord' ? 7 : 5.5;
 const crownAllowed = s => !s.chk && !s.mist && stepStars(s.id) >= 3 && !stepCrown(s.id);
 
 
@@ -4574,6 +4844,48 @@ const TEACH = {
   ],
 };
 TEACH.u5b = TEACH.u5a; TEACH.u7b = TEACH.u7a;
+TEACH.s1 = [
+  ['Reading a rhythm', () => `<p>Written music runs on a steady beat. A <b>quarter note</b> (filled, with a stem) lasts <b>one beat</b>; a <b>half note</b> (hollow, with a stem) lasts <b>two</b>. Count along and each note starts on its number.</p>
+    ${lnRhy(['q@1', 'q@2', 'h@3-4', '|', 'h@1-2', 'q@3', 'q@4'], '4/4')}${lnPlays(lnBeat('Hear it', ['q', 'q', 'h', '|', 'h', 'q', 'q'], {bpm: 72, accent: true}))}`,
+    () => Q('A half note followed by two quarter notes fills…', ['One 4/4 bar', 'Half a bar', 'Two bars'], '2 + 1 + 1 = 4 beats, a whole 4/4 bar.', lnRhy(['h', 'q', 'q'], '4/4'))],
+  ['How the game works', () => `<p>You get two bars of music. Press <b>▶ Start</b>: four clicks count you in (“1, 2, 3, 4”), then the clicks keep going. Play each note right on its click, and let a half note fill two clicks before the next note.</p>
+    <p>In these first steps <b>any key will do</b>: it’s the rhythm that counts. Tap <b>🔊 Listen</b> to hear how it should go, as often as you like.</p>
+    <p>Afterwards each note turns <b style="color:var(--good)">green</b> (on time), <b style="color:var(--accent)">orange</b> (a little early or late) or <b style="color:var(--danger)">red</b> (missed or wrong).</p>`],
+];
+TEACH.s2 = [
+  ['Whole notes and rests', () => `<p>A <b>whole note</b> (hollow, no stem) lasts all <b>four beats</b> of a 4/4 bar. A <b>rest</b> is a beat of silence: you count it but don’t play.</p>
+    ${lnRhy(['w@1 2 3 4', '|', 'q@1', 'r4@2', 'h@3-4'], '4/4')}${lnPlays(lnBeat('Hear it', ['w', '|', 'q', 'r4', 'h'], {bpm: 72, accent: true}))}
+    <p>On a rest, keep counting in your head and come back in on the next number.</p>`,
+    () => Q('In “quarter, quarter rest, half”, which beats do you play on?', ['1 and 3', '1, 2 and 3', '1 and 2'], 'Beat 2 is the rest, and the half note starts on 3.', lnRhy(['q', 'r4', 'h'], '4/4'))],
+];
+TEACH.s3 = [
+  ['Five fingers, five notes', () => `<p>Put your right thumb on <b>middle C</b> and one finger on each white key up to G: thumb C, 2 D, 3 E, 4 F, 5 G. Now every note in this step sits under a finger.</p>
+    ${lnStaff([60, 62, 64, 65, 67])}${lnPlays(lnPlay('C D E F G', [60, 62, 64, 65, 67]))}
+    <p>Read the shape: a note one step higher on the staff (line to space) is the next finger up.</p>`,
+    () => Q('Thumb on C. Which finger plays E?', ['3', '2', '5'], 'C 1, D 2, E 3.')],
+];
+TEACH.s5 = [
+  ['Two to a beat', () => `<p>Two beamed <b>eighth notes</b> share one beat: count “1 and”. The first is on the click, the second exactly halfway to the next one.</p>
+    ${lnRhy(['ee@1 &', 'q@2', 'ee@3 &', 'q@4'], '4/4')}${lnPlays(lnBeat('Hear it', ['ee', 'q', 'ee', 'q'], {bpm: 60, accent: true}))}`],
+];
+TEACH.s6 = [
+  ['Dotted quarter, then an eighth', () => `<p>A dot adds half the note’s length, so a <b>dotted quarter</b> lasts a beat and a half. The <b>eighth</b> after it lands on the “and” of the next beat: long, short.</p>
+    ${lnRhy(['q.@1 (2)', 'e@&', 'h@3 4'], '4/4')}${lnPlays(lnBeat('Hear it', ['q.', 'e', 'h'], {bpm: 60, accent: true}))}`],
+];
+TEACH.s7 = [
+  ['Three beats in a bar', () => `<p>In <b>3/4</b> each bar has three beats: count “1, 2, 3”, with the first a little stronger. It’s the time of a waltz. A <b>dotted half</b> fills a whole 3/4 bar.</p>
+    ${lnRhy(['q@1', 'q@2', 'q@3', '|', 'h.@1 2 3'], '3/4')}${lnPlays(lnBeat('Hear it', ['q', 'q', 'q', '|', 'h.'], {bpm: 66, accent: true}))}`],
+];
+TEACH.s8 = [
+  ['Left hand, bass clef', () => `<p>Now the <b>left hand</b>: little finger on the C below middle C, then one finger per key up to G (5 C, 4 D, 3 E, 2 F, 1 G).</p>
+    ${lnStaff([48, 50, 52, 53, 55], 'bass')}${lnPlays(lnPlay('C D E F G', [48, 50, 52, 53, 55]))}`],
+];
+TEACH.u5e = [
+  ['Both hands at once', () => `<p>Piano music is written on the <b>grand staff</b>: treble for the right hand, bass for the left, read <b>top and bottom together</b>. Notes lined up one above the other are played at the same time.</p>
+    ${lnGrand([67], [48])}${lnPlays(lnPlay('Together', [48, 67], 'chord'))}
+    <p>In this step you’ll see a note on each staff. Play both: any order, any octave. Find the bass note first, then the treble.</p>`,
+    () => Q('Notes stacked on the treble and bass staves are played…', ['At the same time', 'Treble first, then bass', 'Bass first, then treble'], 'Lined up vertically means together.')],
+];
 
 // ---- theory quizzes: question banks for the theory steps. Each entry makes one question (some are different every time).
 const qBeat = () => { const k = pickOf([['q', '1'], ['h', '2'], ['w', '4'], ['h.', '3'], ['q.', '1½'], ['e', '½']]); return Q('How many beats does this note last?', [k[1], ...['1', '2', '4', '3', '1½', '½'].filter(x => x !== k[1]).slice(0, 3)], `${{q: 'Quarter', h: 'Half', w: 'Whole', 'h.': 'Dotted half', 'q.': 'Dotted quarter', e: 'Eighth'}[k[0]]} note: ${k[1]} beat${k[1] === '1' || k[1] === '½' ? '' : 's'}.`, lnRhy([k[0]])); };
@@ -4801,7 +5113,7 @@ function lessonNext(){
   const raw = item ? () => item : (L.decks[type + level] ||= dealerFor(type, level));
   const d = {type, level, lesson: L, round: L.i, total: L.qs.length, score: 0, tries: 0, state: 'answer', msg: '', shown: performance.now()};
   d.deal = () => (d.item = opt === 'pick' ? {...raw(), pick: true} : raw()); // remember what was asked, for the mistakes review
-  if (type === 'read') { const it = d.deal(); d.cur = it.clef; d.target = it.n; }
+  if (type === 'read') { const it = d.deal(); d.cur = it.clef; d.target = it.n; d.target2 = it.n2; d.got = []; }
   else if (type === 'ear') {
     const pcRaw = pc != null ? () => pc : (L.roots.pc ||= makeDeck([...Array(12).keys()], x => x));
     d.rootDeal = L.roots.ear ||= rootDeck(55, 67); d.pcDeal = () => (d.pc = pcRaw());
@@ -4824,6 +5136,12 @@ function lessonReveal(d, firstTry, ok){
 }
 function lessonReadNote(d, n){
   if (d.state !== 'answer') return;
+  if (d.cur === 'grand') {
+    const both = `${noteName(d.target)} and ${noteName(d.target2)}`;
+    if (grandHit(d, n)) { trFlash(d, n, true); if (d.got.length === 2) roundAnswer(d, true, both); }
+    else { trFlash(d, n, false); d.got = []; roundAnswer(d, false, `It was ${both}`, `You played ${noteName(n)}`); }
+    return;
+  }
   const ok = ((n - d.target) % 12 + 12) % 12 === 0; // any octave counts
   trFlash(d, n, ok);
   roundAnswer(d, ok, `${noteName(d.target)}${ok && n !== d.target ? ' (you played it in another octave)' : ''}`, `You played ${noteName(n)}`);
@@ -4850,9 +5168,9 @@ function lessonHTML(d){
   if (d.type === 'read') {
     const kr = readKeys(d), msg = `<div class="tr-say" aria-live="polite">${d.msg ? esc(d.msg) : ''}</div>`;
     body = `<div class="tr-grid">
-      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}"><div class="tiny muted">${d.cur} clef</div>${staffSVG(d.target, d.cur)}</div>
-      <div class="card pm-card tr-center"><div class="tr-msg">Play this note</div>${msg}<div class="tiny muted">${usePiano('read') ? 'On your piano, any octave' : 'Tap it on the keyboard, any octave'}</div></div>
-      ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], {...(d.state === 'reveal' ? {[d.target]: 'ok'} : {}), ...fb(d)})}</div>`}</div>`;
+      <div class="card pm-card tr-center ${d.flash ? (d.flash.ok ? 'tr-ok' : 'tr-bad') : ''}">${readStaff(d)}</div>
+      <div class="card pm-card tr-center"><div class="tr-msg">${d.cur === 'grand' ? 'Play both notes' : 'Play this note'}</div>${msg}<div class="tiny muted">${usePiano('read') ? 'On your piano, any octave' : 'Tap it on the keyboard, any octave'}</div></div>
+      ${usePiano('read') ? '' : `<div class="tr-full">${pianoKeys(kr[0], kr[1], {...(d.state === 'reveal' ? {[d.target]: 'ok', ...(d.target2 ? {[d.target2]: 'ok'} : {})} : {}), ...fb(d)})}</div>`}</div>`;
   } else body = d.type === 'ear' ? earScreenHTML(d) : d.type === 'quiz' ? quizHTML(d) : gamePlayHTML(d);
   return head + kind + body;
 }
@@ -5030,6 +5348,7 @@ VIEWS.today = () => {
       <div class="lx-level"><div class="row between small"><b>Level ${L.lvl} · ${L.title}</b><span class="muted">${fmtHours(c.total)} h</span></div>
         <div class="bar"><i style="width:${(L.pct*100).toFixed(1)}%"></i></div><div class="tiny muted">${fmtMin(L.toNext)} to level ${L.lvl+1}</div></div>
     </div>
+    ${recapToday()}
     <div class="grid2">
       <div class="card"><div class="practice">${ring}<div style="flex:1;min-width:0">${timer}</div></div><div class="nudge small" style="margin-top:14px">${nudge(c)}</div></div>
       <div class="card">${S.timer ? `<div class="small muted">The metronome is in the practice view while a session runs.</div>` : metronomeHTML()}</div>
@@ -5038,6 +5357,7 @@ VIEWS.today = () => {
   </div>`;
   return `<div class="stack">
     <div><div class="muted small">${t.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'long'})}</div><h1>${greeting()}</h1></div>
+    ${recapToday()}
     <div class="grid2">
       <div class="card hero">
         <div class="streak">
@@ -5219,7 +5539,7 @@ function periodRange(type, d){
   const from = new Date(d.getFullYear(),0,1), endFull = new Date(d.getFullYear(),11,31);
   return {from, to: endFull < t ? endFull : t, endFull, label:`${d.getFullYear()}`};
 }
-function shiftPeriod(type, d, n){ return type==='month' ? new Date(d.getFullYear(), d.getMonth()+n, 1) : new Date(d.getFullYear()+n, 0, 1); }
+function shiftPeriod(type, d, n){ return type==='week' ? addDays(d, 7*n) : type==='month' ? new Date(d.getFullYear(), d.getMonth()+n, 1) : new Date(d.getFullYear()+n, 0, 1); }
 function periodStats(type, d){
   const r = periodRange(type, d), fk = key(r.from), tk = key(r.to);
   const list = S.sessions.filter(s => s.date >= fk && s.date <= tk);
@@ -5234,7 +5554,17 @@ function periodStats(type, d){
     streak: r.from <= r.to ? longestIn(allDay, r.from, r.to) : 0, ag: aggregate(list)};
 }
 
+const sumSeg = () => `<div class="seg">${[['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([v, l]) => `<button class="${sumType === v ? 'on' : ''}" data-act="sumType" data-v="${v}">${l}</button>`).join('')}</div>`;
+function weekViewHTML(){
+  const ws = weekStart(sumDate), t = today(), canNext = addDays(ws, 7) <= t, cur = key(ws) === key(weekStart(t));
+  return `<div class="stack">
+    <div class="row between wrap"><h1>Summary</h1>${sumSeg()}</div>
+    <div class="row between"><button class="btn icon" data-act="sumPrev" aria-label="Week before">${icon('left')}</button><h2>${cur ? 'This week so far' : key(ws) === key(addDays(weekStart(t), -7)) ? 'Last week' : 'Week of ' + ws.getDate() + ' ' + MON3[ws.getMonth()]}</h2><button class="btn icon" data-act="sumNext" aria-label="Week after" ${canNext ? '' : 'disabled'}>${icon('right')}</button></div>
+    ${recapHTML(ws, false)}
+  </div>`;
+}
 VIEWS.wrap = () => {
+  if (sumType === 'week') return weekViewHTML();
   const t = today(), p = periodStats(sumType, sumDate);
   const prevD = shiftPeriod(sumType, sumDate, -1), prev = periodStats(sumType, prevD);
   const nextD = shiftPeriod(sumType, sumDate, 1), canNext = nextD <= t;
@@ -5270,7 +5600,7 @@ VIEWS.wrap = () => {
   return `<div class="stack">
     <div class="row between wrap">
       <h1>Summary</h1>
-      <div class="seg"><button class="${sumType==='month'?'on':''}" data-act="sumType" data-v="month">Month</button><button class="${sumType==='year'?'on':''}" data-act="sumType" data-v="year">Year</button></div>
+      ${sumSeg()}
     </div>
     <div class="row between">
       <button class="btn icon" data-act="sumPrev">${icon('left')}</button>
@@ -5862,6 +6192,8 @@ const ACT = {
   cfClear: () => { CF.notes = new Set(); cfUpdate(); },
   cfPlay: () => { const ns = [...CF.notes].sort((a, b) => a - b); ns.forEach(n => synthNote(n, 80, 0.02, 1.1)); ns.forEach((n, i) => synthNote(n, 72, 1.3 + i * 0.3, 0.45)); },
   tab: el => { tab = el.dataset.tab; render(true); },
+  recapHide: el => { try { localStorage.setItem(RECAP_KEY, el.dataset.v); } catch (e) {} render(); },
+  recapMore: el => { sumType = 'week'; sumDate = parse(el.dataset.v); tab = 'wrap'; render(true); },
   timerPause: () => timerPause(),
   timerResume: () => timerResume(),
   timerStart: () => { S.timer = {start: Date.now(), bpm: MET.playing ? S.settings.metBpm : null}; pmHidden = false; save(); keepAwake(true); render(); },
@@ -6147,7 +6479,7 @@ const ACT = {
   calNext: () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+1, 1); render(); },
   heatPrev: () => { heatYear--; render(); },
   heatNext: () => { heatYear++; render(); },
-  sumType: el => { sumType = el.dataset.v; sumDate = sumType==='month' ? new Date(today().getFullYear(), today().getMonth(), 1) : new Date(today().getFullYear(),0,1); render(); },
+  sumType: el => { sumType = el.dataset.v; sumDate = sumType==='week' ? addDays(weekStart(today()), -7) : sumType==='month' ? new Date(today().getFullYear(), today().getMonth(), 1) : new Date(today().getFullYear(),0,1); render(); },
   sumPrev: () => { sumDate = shiftPeriod(sumType, sumDate, -1); render(); },
   sumNext: () => { sumDate = shiftPeriod(sumType, sumDate, 1); render(); },
   share: async () => {
@@ -6203,7 +6535,7 @@ const ACT = {
 Object.assign(ACT, TR_ACT, GAME_ACT);
 document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('[data-act=cfKey]'); if (!k) return; e.preventDefault(); cfTap(+k.dataset.n); });
 document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('[data-act=lnKey]'); if (!k) return; e.preventDefault(); synthNote(+k.dataset.n, 90, 0, 0.8); k.classList.add('ok'); setTimeout(() => k.classList.remove('ok'), 250); });
-document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n); });
+document.addEventListener('pointerdown', e => { const k = e.target.closest('[data-act=trKey]'); if (!k) return; e.preventDefault(); trKeyTap(+k.dataset.n, e.timeStamp); });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
