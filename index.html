@@ -467,6 +467,7 @@ body.pm-open .tabbar{display:none}
 .xp-chip{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:13px;color:var(--train);font-variant-numeric:tabular-nums}.xp-chip.ok{color:var(--good)}
 .recap h3{font-family:Fraunces,Georgia,serif}.recap-l{display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.45}
 .sg-wrap{width:100%}.tr .sg-wrap .staff.sg,.sg-wrap .staff.sg{width:100%;max-width:900px;height:auto;display:block;margin:0 auto}
+.tr .sg-wrap .staff.sg2,.sg-wrap .staff.sg2{max-width:600px}
 .sg-ts{font:800 36px Fraunces,Georgia,serif;fill:var(--text)}
 .sg-count{font:800 40px Fraunces,Georgia,serif;color:var(--train);height:46px;line-height:46px}
 .g-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
@@ -1901,7 +1902,7 @@ function midiMsg(e){
   else if (type === 0x90 && v > 0) CF.midi.add(n); else if (type === 0x80 || (type === 0x90 && v === 0)) CF.midi.delete(n);
   if (TR.open) {
     if (type === 0x90 && v > 0) { if (screenOnly(TR.d)) return; TR.held.add(n); trNote(n, v, perfT); }
-    else if (type === 0x80 || (type === 0x90 && v === 0)) trOff(n);
+    else if (type === 0x80 || (type === 0x90 && v === 0)) trOff(n, perfT);
     return;
   }
   if (type === 0x90 && v > 0) midiNote(epoch, n, v, perfT);
@@ -2544,7 +2545,7 @@ const fb = d => d.flash ? {[d.flash.n]: d.flash.ok ? 'ok' : 'bad'} : {};
 const hasPianoWanted = () => pianoWanted();
 const hasPiano = () => !!(MIDI.access && MIDI.names.length);
 const scaleName = x => `${pcName(x.pc ?? 0)} ${x.mode || 'major'}`;
-const drillLabel = x => x.type === 'quest' ? `🏆 Quest: ${QUESTS[x.q] ? QUESTS[x.q].text(QUESTS[x.q].n || xpGoal() * 3) : ''}` : x.type === 'lesson' ? `🎯 ${x.step === 'mistakes' ? 'Your mistakes' : PATH_STEPS.find(s => s.id === x.step)?.name || 'Lesson'}` : GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
+const drillLabel = x => x.type === 'quest' ? `🏆 Quest: ${QUESTS[x.q] ? QUESTS[x.q].text(QUESTS[x.q].n || xpGoal() * 3) : ''}` : x.type === 'lesson' ? `🎯 ${x.step === 'mistakes' ? 'Your mistakes' : x.step === 'mix' ? 'Today’s 10 minutes' : PATH_STEPS.find(s => s.id === x.step)?.name || 'Lesson'}` : GAME_INFO[x.type] ? `${GAME_INFO[x.type][0]} ${GAME_INFO[x.type][1]}${x.level ? ` · ${x.level}` : ''}` : x.type === 'scale' ? `🎼 ${scaleName(x)}${x.oct > 1 ? ` · ${x.oct} oct` : ''}` : x.type === 'read' ? `🎵 Note reading · ${x.clef}` : '👂 Ear training';
 const drillScore = x => x.type === 'quest' ? `+${x.xp} XP` : x.type === 'scale' ? `${x.score}%` : x.type === 'read' ? `${x.score} notes` : `${x.score}/${x.total}`;
 const bestLine = (cur, prev, fmt) => prev ? (cur > prev.score ? `🎉 New best (was ${fmt(prev)})` : `Your best: ${fmt(prev)}`) : 'Your first try';
 function trainerHTML(){
@@ -2557,6 +2558,7 @@ function trainerHTML(){
       <div class="path-side">
         ${goalCard()}
         ${nextCard()}
+        ${mixCard()}
         ${mistakesCard(mistakesPool())}
         ${questsCard()}
         ${fadeCard()}
@@ -3005,9 +3007,10 @@ function chordNoteIn(d, n){
   if (TR.tap) { d.sel.has(n) ? d.sel.delete(n) : d.sel.add(n); return; } // on-screen: build it, then tap Check
   chordCheck(d, new Set([...TR.held].map(x => x % 12)));
 }
-function trOff(n){
+function trOff(n, perfT){
   TR.held.delete(n);
-  const d = TR.d; if (d && d.type === 'chord' && TR.held.size === 0) d.attempted = false; // released: next attempt
+  const d = TR.d;
+  if (d && d.type === 'sight' && d.run && d.run.on && !d.run.demo) d.run.offs.push({n, t: perfT || performance.now()}); if (d && d.type === 'chord' && TR.held.size === 0) d.attempted = false; // released: next attempt
 }
 // ---- chord ear ----
 function chordPlay(d){
@@ -3027,8 +3030,8 @@ function intervalNoteIn(d, n){
 const SIGHT_LEN = {q: [1], h: [2], 'h.': [3], w: [4], ee: [.5, .5], 'q.e': [1.5, .5], r4: [1], r2: [2]};
 const SIGHT_W = {q: 4, h: 3, 'h.': 1.5, w: 1.2, ee: 2.5, 'q.e': 2, r4: 1.2, r2: .8};
 function sightGen(L){
-  const ts = L.ts || 4, bars = L.bars || 2, pool = L.pool, out = [];
-  let pi = Math.max(0, Math.min(pool.length - 1, rnd(Math.min(3, pool.length)))), first = true;
+  const ts = L.ts || 4, bars = L.bars || 2, pool = L.pool, out = [], on = {}; // on: the right-hand note that starts on each beat
+  let pi = Math.max(0, Math.min(pool.length - 1, rnd(Math.min(3, pool.length)))), first = true, bt = 0;
   for (let b = 0; b < bars; b++) {
     let pos = 0, restBar = false;
     while (pos < ts) {
@@ -3043,78 +3046,107 @@ function sightGen(L){
       let r = Math.random() * opts.reduce((a, c) => a + SIGHT_W[c], 0), c = opts[0];
       for (const o of opts) if ((r -= SIGHT_W[o]) < 0) { c = o; break; }
       SIGHT_LEN[c].forEach((d, i) => {
-        if (c[0] === 'r') { out.push({d, r: 1}); return; }
+        if (c[0] === 'r') { out.push({d, r: 1}); bt += d; return; }
         if (!first && pool.length > 1) pi = Math.max(0, Math.min(pool.length - 1, pi + [-1, 1, -1, 1, 0, -2, 2][rnd(7)]));
-        out.push({n: pool[pi], d, ...(c === 'ee' ? {g: i + 1} : {})}); first = false;
+        out.push({n: pool[pi], d, ...(c === 'ee' ? {g: i + 1} : {})}); on[bt] = pool[pi]; bt += d; first = false;
       });
       if (c[0] === 'r') restBar = true;
       pos += SIGHT_LEN[c].reduce((a, x) => a + x, 0);
     }
     out.push({bar: 1});
   }
-  return {ts, clef: L.clef || 'treble', bpm: L.bpm, notes: out};
+  const ex = {ts, clef: L.clef || 'treble', bpm: L.bpm, notes: out, ...(L.key ? {key: L.key} : {})};
+  if (L.lh) { // the left hand: long notes, never the same letter as the right hand at the same moment
+    const lp = L.lpool, lh = []; let li = rnd(lp.length), at = 0;
+    for (let b = 0; b < bars; b++) {
+      for (const d of L.lh === 'h' && ts === 4 ? [2, 2] : [ts]) {
+        li = Math.max(0, Math.min(lp.length - 1, li + [-1, 1, 0, -2, 2][rnd(5)]));
+        if (on[at] != null && on[at] % 12 === lp[li] % 12) li = li ? li - 1 : li + 1;
+        lh.push({n: lp[li], d}); at += d;
+      }
+      lh.push({bar: 1});
+    }
+    ex.lh = lh;
+  }
+  return ex;
 }
 const sightBeats = ex => ex.notes.reduce((a, x) => a + (x.d || 0), 0);
 // the piece on a staff; notes coloured by how you played them, and a cursor that follows the beat
+// Right-hand notes are numbered by their place in ex.notes, left-hand ones by 1000 + their place in ex.lh.
 function sightSVG(d){
-  const ex = d.ex, res = d.res, half = 9, bottom = 104, ref = dstep(ex.clef === 'treble' ? 64 : 43), ink = 'var(--text)';
+  const ex = d.ex, res = d.res, half = 9, ink = 'var(--text)', grand = !!ex.lh, key = ex.key, ks = key ? 22 : 0;
+  const staves = grand ? [{clef: 'treble', b: 104, part: ex.notes, k: 0}, {clef: 'bass', b: 212, part: ex.lh, k: 1000}] : [{clef: ex.clef, b: 104, part: ex.notes, k: 0}];
+  const top = 32, bot = grand ? 212 : 104;
   const L = (x1, y1, x2, y2, w = 1.5, c = ink) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
-  const col = i => !res || !res[i] ? ink : res[i].s === 'ok' ? 'var(--good)' : res[i].s === 'early' || res[i].s === 'late' ? 'var(--accent)' : 'var(--danger)';
-  const offOf = n => dstep(n) - ref, yOf = n => bottom - offOf(n) * half;
-  const narrow = matchMedia('(max-width: 640px)').matches, rows = [];
-  let s = '', x = 0, row = -1, beat = 0, beam = null;
-  const lay = [], newRow = () => {
+  const col = i => !res || !res[i] ? ink : res[i].s === 'ok' ? 'var(--good)' : ['early', 'late', 'short'].includes(res[i].s) ? 'var(--accent)' : 'var(--danger)';
+  const wn = n => isBlackKey(n) ? (key === 'F' ? n + 1 : n - 1) : n; // where a sharp or flat of the key sits on the staff
+  const glyph = (g, x0, y) => g === '♯' // drawn, not a font character, so it sits exactly on its line
+    ? `<g transform="translate(${x0} ${y})" stroke="${ink}"><line x1="-3" y1="-12" x2="-3" y2="12" stroke-width="1.5"/><line x1="3" y1="-13" x2="3" y2="11" stroke-width="1.5"/><line x1="-7" y1="-2" x2="7" y2="-6" stroke-width="3.4"/><line x1="-7" y1="6" x2="7" y2="2" stroke-width="3.4"/></g>`
+    : `<g transform="translate(${x0} ${y})" fill="none" stroke="${ink}"><line x1="-4" y1="-21" x2="-4" y2="6" stroke-width="1.6"/><path d="M-4 6 C7 0 6 -9 -4 -3" stroke-width="2.4"/></g>`;
+  const keySig = st => !key ? '' : glyph(key === 'G' ? '♯' : '♭', 76, st.b - (st.clef === 'treble' ? (key === 'G' ? 8 : 4) : (key === 'G' ? 6 : 2)) * half);
+  staves.forEach(st => st.ref = dstep(st.clef === 'treble' ? 64 : 43));
+  const bars = [];
+  for (const st of staves) { let bi = 0, beat = 0; st.part.forEach((it, i) => { if (it.bar) { bi++; return; } (bars[bi] ||= []).push({st, it, i, beat}); beat += it.d; }); }
+  const beams = {};
+  const drawItem = (st, it, i, cx) => {
+    const c = col(st.k + i), b = st.b; let t = '';
+    if (it.r) return `<g transform="translate(${cx} ${b - 36}) scale(1.8)">${it.d === 2 ? `<rect x="-7" y="-5.5" width="14" height="5.5" fill="${ink}"/>` : `<path d="M-3 -17 l6 8 l-5.5 6.5 l6 8 q-8 -3 -5 8" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`}</g>`;
+    const offOf = m => dstep(wn(m)) - st.ref, off = offOf(it.n), y = b - off * half, hollow = it.d >= 2;
+    for (let l = -2; l >= off; l -= 2) t += L(cx - 15, b - l * half, cx + 15, b - l * half);
+    for (let l = 10; l <= off; l += 2) t += L(cx - 15, b - l * half, cx + 15, b - l * half);
+    t += `<ellipse cx="${cx}" cy="${y}" rx="9.5" ry="6.8" transform="rotate(-20 ${cx} ${y})" fill="${hollow ? 'none' : c}" stroke="${c}" stroke-width="${hollow ? 2.4 : 0}"/>`;
+    if (it.d === 1.5 || it.d === 3) t += `<circle cx="${cx + 16}" cy="${off % 2 === 0 ? y - half : y}" r="2.8" fill="${c}"/>`;
+    if (it.d < 4) {
+      let up = off < 4, end;
+      if (it.g === 1) { const nx = st.part[i + 1]; up = (off + offOf(nx.n)) / 2 < 4; end = up ? Math.min(y, b - offOf(nx.n) * half) - 46 : Math.max(y, b - offOf(nx.n) * half) + 46; beams[st.k] = {up, end}; }
+      else if (it.g === 2 && beams[st.k]) ({up, end} = beams[st.k]);
+      else end = up ? y - 50 : y + 50;
+      const sx = up ? cx + 8.6 : cx - 8.6;
+      t += L(sx, y + (up ? -2 : 2), sx, end, 1.6, c);
+      if (it.g === 1) beams[st.k].x = sx;
+      if (it.g === 2 && beams[st.k]) { t += `<rect x="${beams[st.k].x - .8}" y="${up ? end : end - 6}" width="${sx - beams[st.k].x + 1.6}" height="6" fill="${ink}"/>`; beams[st.k] = null; }
+      if (it.d === .5 && !it.g) t += up ? `<path d="M${sx} ${end} q2 11 12 16 q4 6 0 14" fill="none" stroke="${c}" stroke-width="2"/>` : `<path d="M${sx} ${end} q2 -11 12 -16 q4 -6 0 -14" fill="none" stroke="${c}" stroke-width="2"/>`;
+    }
+    const r = res && res[st.k + i];
+    if (r && r.s !== 'ok') t += `<text x="${cx}" y="${b + (grand && st.clef === 'treble' ? 27 : 34)}" text-anchor="middle" style="font-size:11px;font-weight:700;fill:${c}">${{early: 'early', late: 'late', short: 'too short', wrong: noteName(r.n, true), miss: 'missed'}[r.s]}</text>`;
+    return t;
+  };
+  const narrow = matchMedia('(max-width: 640px)').matches, rows = [], lay = [], nw = g => 22 + 30 * Math.sqrt(g);
+  let s = '', x = 0, row = -1;
+  const newRow = () => {
     if (row >= 0) rows.push([s, x]);
-    row++; s = ex.clef === 'treble' ? `<text x="14" y="${bottom + 14}" class="clef" style="font-size:86px">𝄞</text>` : `<text x="16" y="${bottom - 18}" class="clef" style="font-size:52px">𝄢</text>`;
-    if (!row) s += `<text x="86" y="${bottom - 40}" text-anchor="middle" class="sg-ts">${ex.ts}</text><text x="86" y="${bottom - 4}" text-anchor="middle" class="sg-ts">4</text>`;
-    x = row ? 80 : 110;
+    row++; s = '';
+    for (const st of staves) {
+      s += st.clef === 'treble' ? `<text x="14" y="${st.b + 14}" class="clef" style="font-size:86px">𝄞</text>` : `<text x="16" y="${st.b - 18}" class="clef" style="font-size:52px">𝄢</text>`;
+      s += keySig(st);
+      if (!row) s += `<text x="${86 + ks}" y="${st.b - 40}" text-anchor="middle" class="sg-ts">${ex.ts}</text><text x="${86 + ks}" y="${st.b - 4}" text-anchor="middle" class="sg-ts">4</text>`;
+    }
+    x = (row ? 80 : 110) + ks;
   };
   newRow();
-  const nw = it => 22 + 30 * Math.sqrt(it.d);
-  ex.notes.forEach((it, i) => {
-    if (it.bar) { s += L(x, bottom - 72, x, bottom, i === ex.notes.length - 1 ? 3 : 1.5); x += 22; return; }
-    if (narrow && i && ex.notes[i - 1].bar) { // a new bar: start a new line if it won't fit on this one
-      let bw = 22, j = i; while (j < ex.notes.length && !ex.notes[j].bar) bw += nw(ex.notes[j++]);
-      if (x + bw > 540) { lay.push({beat, x: x - 22, row}); newRow(); }
-    }
-    const cx = x + 12, c = col(i);
-    lay.push({beat, x: cx, row});
-    if (it.r) {
-      const my = bottom - 36;
-      s += `<g transform="translate(${cx} ${my}) scale(1.8)">${it.d === 2 ? `<rect x="-7" y="-5.5" width="14" height="5.5" fill="${ink}"/>` : `<path d="M-3 -17 l6 8 l-5.5 6.5 l6 8 q-8 -3 -5 8" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`}</g>`;
-    } else {
-      const off = offOf(it.n), y = yOf(it.n), hollow = it.d >= 2;
-      for (let l = -2; l >= off; l -= 2) s += L(cx - 15, bottom - l * half, cx + 15, bottom - l * half);
-      for (let l = 10; l <= off; l += 2) s += L(cx - 15, bottom - l * half, cx + 15, bottom - l * half);
-      s += `<ellipse cx="${cx}" cy="${y}" rx="9.5" ry="6.8" transform="rotate(-20 ${cx} ${y})" fill="${hollow ? 'none' : c}" stroke="${c}" stroke-width="${hollow ? 2.4 : 0}"/>`;
-      if (it.d === 1.5 || it.d === 3) s += `<circle cx="${cx + 16}" cy="${off % 2 === 0 ? y - half : y}" r="2.8" fill="${c}"/>`;
-      if (it.d < 4) {
-        let up = off < 4, end;
-        if (it.g === 1) { const nx = ex.notes[i + 1]; up = (off + offOf(nx.n)) / 2 < 4; end = up ? Math.min(y, yOf(nx.n)) - 46 : Math.max(y, yOf(nx.n)) + 46; beam = {up, end}; }
-        else if (it.g === 2 && beam) { up = beam.up; end = beam.end; }
-        else end = up ? y - 50 : y + 50;
-        const sx = up ? cx + 8.6 : cx - 8.6;
-        s += L(sx, y + (up ? -2 : 2), sx, end, 1.6, c);
-        if (it.g === 1) beam.x = sx;
-        if (it.g === 2 && beam) { s += `<rect x="${beam.x - .8}" y="${up ? end : end - 6}" width="${sx - beam.x + 1.6}" height="6" fill="${ink}"/>`; beam = null; }
-        if (it.d === .5 && !it.g) s += up ? `<path d="M${sx} ${end} q2 11 12 16 q4 6 0 14" fill="none" stroke="${c}" stroke-width="2"/>` : `<path d="M${sx} ${end} q2 -11 12 -16 q4 -6 0 -14" fill="none" stroke="${c}" stroke-width="2"/>`;
-      }
-      if (res && res[i] && res[i].s !== 'ok') s += `<text x="${cx}" y="${bottom + 34}" text-anchor="middle" style="font-size:11px;font-weight:700;fill:${c}">${{early: 'early', late: 'late', wrong: noteName(res[i].n, true), miss: 'missed'}[res[i].s]}</text>`;
-    }
-    x += nw(it); beat += it.d;
+  bars.forEach((items, bi) => {
+    const on = [...new Set(items.map(e => e.beat))].sort((a, b) => a - b), end = (bi + 1) * ex.ts, gap = k => (on[k + 1] ?? end) - on[k];
+    if (narrow && bi) { const bw = 22 + on.reduce((a, _, k) => a + nw(gap(k)), 0); if (x + bw > (grand ? 800 : 540)) { lay.push({beat: on[0], x: x - 22, row}); newRow(); } }
+    const xs = {};
+    on.forEach((b, k) => { xs[b] = x + 12; lay.push({beat: b, x: x + 12, row}); x += nw(gap(k)); });
+    for (const e of items) s += drawItem(e.st, e.it, e.i, xs[e.beat]);
+    s += L(x, top, x, bot, bi === bars.length - 1 ? 3 : 1.5); x += 22;
   });
-  lay.push({beat, x: x - 22, row});
+  lay.push({beat: bars.length * ex.ts, x: x - 22, row});
   rows.push([s, x]);
   d.lay = lay;
   const W = Math.max(...rows.map(r => r[1])); // every line the same scale, so the notes don't change size between lines
-  return rows.map(([body, rx], ri) => { let lines = ''; for (let i = 0; i < 5; i++) lines += L(8, bottom - i * 2 * half, rx - 22, bottom - i * 2 * half);
-    return `<svg class="staff sg" viewBox="0 16 ${W - 14} 128" role="img" aria-label="${ri ? 'Bar ' + (ri + 1) : `A short piece in ${ex.ts}/4`}">${lines}${body}<rect id="sgCur${ri}" x="-50" y="${bottom - 84}" width="3" height="96" rx="1.5" fill="var(--train)" opacity=".75"/></svg>`; }).join('');
+  return rows.map(([body, rx], ri) => {
+    let lines = grand ? L(8, top, 8, bot, 2.5) : '';
+    for (const st of staves) for (let i = 0; i < 5; i++) lines += L(8, st.b - i * 2 * half, rx - 22, st.b - i * 2 * half);
+    return `<svg class="staff sg${grand ? ' sg2' : ''}" viewBox="0 16 ${W - 14} ${grand ? 232 : 128}" role="img" aria-label="${ri ? 'Line ' + (ri + 1) : `A short piece in ${ex.ts}/4${grand ? ' for both hands' : ''}`}">${lines}${body}<rect id="sgCur${ri}" x="-50" y="${top - 12}" width="3" height="${bot - top + 24}" rx="1.5" fill="var(--train)" opacity=".75"/></svg>`;
+  }).join('');
 }
 function sightPlayHTML(d, top, msg){
   const run = d.run && d.run.on, lv = GAME_LEVELS.sight[d.level], bass = d.ex.clef === 'bass', dis = d.state !== 'answer' ? 'disabled' : '';
   const side = run ? `<div class="small muted">${d.run.demo ? '🔊 Listen to how it goes' : `Play on the clicks · ${d.ex.bpm} beats a minute`}</div>`
     : `<div class="row" style="gap:8px;justify-content:center"><button class="btn primary" data-act="sgGo" ${dis}>${d.res ? 'Try again' : '▶ Start'}</button><button class="btn" data-act="sgDemo" ${dis}>🔊 Listen</button></div>
-      <div class="tiny muted" style="margin-top:8px">${lv.any ? 'Any key will do: it’s the rhythm that counts.' : `Play the written notes${usePiano('sight') ? ', any octave' : ''}.`} ${d.ex.ts} clicks count you in.</div>`;
+      <div class="tiny muted" style="margin-top:8px">${lv.any ? 'Any key will do: it’s the rhythm that counts.' : `Play the written notes${d.ex.lh ? ', both hands' : ''}${usePiano('sight') ? ', any octave' : ''}.`}${d.ex.key ? ` Mind the ${d.ex.key === 'G' ? 'F♯' : 'B♭'} in the key signature.` : ''} ${usePiano('sight') ? 'Hold each note for its full length. ' : ''}${d.ex.ts} clicks count you in.</div>`;
   return `<div class="tr-grid">
     <div class="card pm-card tr-center tr-full">${top}<div class="sg-wrap">${sightSVG(d)}</div>${run ? '<div class="sg-count" id="sgCount" aria-live="polite"></div>' : ''}${msg}</div>
     <div class="card pm-card tr-center tr-full">${side}</div>
@@ -3137,13 +3169,17 @@ function sightGo(d, demo){
   TR.last = Date.now(); if (!TR.first) TR.first = TR.last; TR.used.add('Sight-reading');
   const c = MET.ctx, ex = d.ex, b = 60 / ex.bpm, t0 = c.currentTime + 0.3, start = t0 + ex.ts * b, total = sightBeats(ex);
   for (let k = 0; k < ex.ts + total; k++) sightClick(c, t0 + k * b, k % ex.ts === 0); // the count-in, then the beat all the way through
-  const exp = []; let beat = 0;
-  ex.notes.forEach((it, i) => {
-    if (it.bar) return;
-    if (!it.r) { exp.push({i, n: it.n, t: sightPerf(c, start + beat * b)}); if (demo) synthNote(it.n, 85, start + beat * b - c.currentTime - 0.02, it.d * b * 0.9); }
-    beat += it.d;
-  });
-  d.run = {on: true, demo, exp, hits: [], beatMs: b * 1000, t0: sightPerf(c, start)};
+  const exp = [];
+  for (const [part, k] of [[ex.notes, 0], ...(ex.lh ? [[ex.lh, 1000]] : [])]) {
+    let beat = 0;
+    part.forEach((it, i) => {
+      if (it.bar) return;
+      if (!it.r) { exp.push({i: k + i, n: it.n, d: it.d, t: sightPerf(c, start + beat * b)}); if (demo) synthNote(it.n, k ? 70 : 85, start + beat * b - c.currentTime - 0.02, it.d * b * 0.9); }
+      beat += it.d;
+    });
+  }
+  exp.sort((a, z) => a.t - z.t);
+  d.run = {on: true, demo, exp, hits: [], offs: [], beatMs: b * 1000, t0: sightPerf(c, start)};
   d.res = null; d.msg = '';
   clearTimeout(d.tm);
   d.tm = setTimeout(() => { if (TR.d !== d || !d.run) return; if (demo) d.run.on = false; else sightEval(d); trRender(); }, (start - c.currentTime + total * b) * 1000 + 450);
@@ -3165,22 +3201,31 @@ function sightNote(d, n, perfT){
   d.run.hits.push({n, t: perfT});
 }
 // match each written note to the nearest key you played. A steady delay (your device's latency) is taken out first.
+// Match each written note to a key you played near its time, preferring the right note (two hands can play at once).
+// A steady delay (your device's latency) is taken out first. On a piano, a note let go well before its length is "too short".
 function sightEval(d){
   const r = d.run, beat = r.beatMs, W = Math.min(beat * 0.5, 420), tol = Math.max(beat * 0.2, 90), any = GAME_LEVELS.sight[d.level].any;
+  const pc = x => ((x % 12) + 12) % 12, same = (h, e) => any || pc(h.n) === pc(e.n);
   r.on = false;
-  const near = r.exp.map(e => { let b = null; for (const h of r.hits) { const o = h.t - e.t; if (Math.abs(o) <= W && (b === null || Math.abs(o) < Math.abs(b))) b = o; } return b; }).filter(x => x !== null).sort((a, b) => a - b);
+  const near = r.exp.map(e => { let b = null; for (const h of r.hits) { const o = h.t - e.t; if (same(h, e) && Math.abs(o) <= W && (b === null || Math.abs(o) < Math.abs(b))) b = o; } return b; }).filter(x => x !== null).sort((a, b) => a - b);
   const med = near.length >= 2 ? near[Math.floor(near.length / 2)] : 0, bias = Math.abs(med) <= 160 ? med : 0;
   const used = new Set(), res = {};
   for (const e of r.exp) {
-    let bi = -1, bo = null;
-    r.hits.forEach((h, k) => { if (used.has(k)) return; const o = h.t - bias - e.t; if (Math.abs(o) <= W && (bo === null || Math.abs(o) < Math.abs(bo))) { bo = o; bi = k; } });
+    let bi = -1, bo = 0, bs = false;
+    r.hits.forEach((h, k) => {
+      if (used.has(k)) return;
+      const o = h.t - bias - e.t, sm = same(h, e); if (Math.abs(o) > W) return;
+      if (bi < 0 || (sm && !bs) || (sm === bs && Math.abs(o) < Math.abs(bo))) { bi = k; bo = o; bs = sm; }
+    });
     if (bi < 0) { res[e.i] = {s: 'miss'}; continue; }
-    used.add(bi); const hn = r.hits[bi].n, pitch = any || ((hn - e.n) % 12 + 12) % 12 === 0;
-    res[e.i] = {s: !pitch ? 'wrong' : Math.abs(bo) <= tol ? 'ok' : bo < 0 ? 'early' : 'late', n: hn};
+    used.add(bi); const hit = r.hits[bi];
+    let s = !bs ? 'wrong' : Math.abs(bo) <= tol ? 'ok' : bo < 0 ? 'early' : 'late';
+    if (s === 'ok' && e.d >= 1 && r.offs.length) { const off = r.offs.find(o => o.n === hit.n && o.t > hit.t); if (off && off.t - hit.t < e.d * beat * 0.55) s = 'short'; }
+    res[e.i] = {s, n: hit.n};
   }
   d.res = res;
   const N = r.exp.length, cnt = s => r.exp.filter(e => res[e.i].s === s).length, good = cnt('ok'), extra = r.hits.length - used.size;
-  const bits = [cnt('late') && `${cnt('late')} late`, cnt('early') && `${cnt('early')} early`, cnt('wrong') && `${cnt('wrong')} wrong note${cnt('wrong') > 1 ? 's' : ''}`, cnt('miss') && `${cnt('miss')} missed`, extra > 0 && `${extra} extra`].filter(Boolean).join(' · ');
+  const bits = [cnt('late') && `${cnt('late')} late`, cnt('early') && `${cnt('early')} early`, cnt('short') && `${cnt('short')} let go too soon`, cnt('wrong') && `${cnt('wrong')} wrong note${cnt('wrong') > 1 ? 's' : ''}`, cnt('miss') && `${cnt('miss')} missed`, extra > 0 && `${extra} extra`].filter(Boolean).join(' · ');
   const ok = good === N && extra <= 0;
   roundAnswer(d, ok, ok ? `All ${N} notes on time` : 'on to the next one', `${good} of ${N} right${bits ? ' · ' + bits : ''}`);
 }
@@ -3825,6 +3870,10 @@ const GAME_LEVELS = {
     {name: 'Dotted quarter and eighth, C to C', pool: SIGHT_OCT, cells: ['q', 'h', 'ee', 'q.e', 'r4'], bpm: 60},
     {name: '3/4 time, C to C', ts: 3, bars: 3, pool: SIGHT_OCT, cells: ['q', 'h', 'h.', 'ee', 'r4'], bpm: 66},
     {name: 'Bass clef: C D E F G', clef: 'bass', pool: [48, 50, 52, 53, 55], cells: ['q', 'h', 'ee', 'w', 'r4'], bpm: 60},
+    {name: 'Both hands: left hand holds whole notes', pool: SIGHT_CD, cells: ['q', 'h'], lh: 'w', lpool: [48, 50, 52, 53, 55], bpm: 60},
+    {name: 'Both hands: left hand moves in half notes', pool: SIGHT_CD, cells: ['q', 'h', 'ee'], lh: 'h', lpool: [48, 50, 52, 53, 55], bpm: 60},
+    {name: 'G major: F sharp in the key signature', key: 'G', pool: [62, 64, 66, 67, 69, 71, 72, 74], cells: ['q', 'h', 'ee', 'r4'], bpm: 60},
+    {name: 'F major: B flat in the key signature', key: 'F', pool: [60, 62, 64, 65, 67, 69, 70, 72], cells: ['q', 'h', 'ee', 'r4'], bpm: 60},
   ],
   read: [
     {name: 'Treble clef, notes on the staff', clefs: {treble: [64, 77]}},
@@ -4078,6 +4127,7 @@ const PATH = [
   ]},
   {name: 'Every key', steps: [
     {id: 'u6a', name: 'All major keys', mix: [['keysig', 2, 10]]},
+    {id: 's9', name: 'Reading in G major', mix: [['sight', 10, 10]]},
     {id: 'tfing', name: 'Scale fingering', mix: [['quiz', 'tfing', 10]]},
     {id: 'u6b', name: 'Hear every interval', mix: [['ear', 3, 8, 'pick'], ['interval', 2, 2]]},
     {id: 'teighth', name: 'Eighth notes and 6/8', mix: [['quiz', 'teighth', 10]]},
@@ -4090,6 +4140,7 @@ const PATH = [
     {id: 'u7a', name: 'Build 7th chords', mix: [['chord', 4, 8], ['chordear', 3, 2]]},
     {id: 'u7b', name: 'Hear 7th chords', mix: [['chordear', 3, 8], ['chord', 4, 2]]},
     {id: 'u7c', name: 'Major and minor keys', mix: [['keysig', 3, 10]]},
+    {id: 's10', name: 'Reading in F major', mix: [['sight', 11, 10]]},
     {id: 's6', name: 'Dotted rhythms', mix: [['sight', 5, 10]]},
     {id: 'tprog', name: 'Chords in a key', mix: [['quiz', 'tprog', 10]]},
     {id: 'u7d', name: 'Every chord by ear', mix: [['chordear', 4, 10]]},
@@ -4099,6 +4150,8 @@ const PATH = [
     {id: 'u8a', name: 'Name the note after a C', mix: [['ear', 5, 10]]},
     {id: 's7', name: 'Three beats in a bar', mix: [['sight', 6, 10]]},
     {id: 's8', name: 'Bass clef melodies', mix: [['sight', 7, 10]]},
+    {id: 's11', name: 'Both hands: long left notes', mix: [['sight', 8, 10]]},
+    {id: 's12', name: 'Both hands: moving left hand', mix: [['sight', 9, 10]]},
     {id: 'tenh', name: 'One note, two names', mix: [['quiz', 'tenh', 10]]},
     {id: 'u8b', name: 'Name the chord by ear', mix: [['ear', 6, 10]]},
     {id: 'u8c', name: 'Perfect pitch', mix: [['ear', 7, 10]]},
@@ -4239,7 +4292,7 @@ function fadeCard(){
 // ---- crowns: a ★★★ step replayed against the clock: all 10 right first time, inside the time allowed
 const stepCrown = id => S.drills.some(x => x.type === 'lesson' && x.step === id && x.crown);
 const qLimit = d => d.type === 'sight' ? (d.ex ? (d.ex.notes.reduce((a, x) => a + (x.d || 0), 0) + d.ex.ts) * 60 / d.ex.bpm + 5 : 15) : d.type === 'quiz' ? 10 : d.type === 'read' ? (d.cur === 'grand' ? 5 : 3) : d.type === 'keysig' || d.type === 'interval' ? 4.5 : d.type === 'chord' ? 6 : d.type === 'ear' && d.mode === 'chord' ? 7 : 5.5;
-const crownAllowed = s => !s.chk && !s.mist && stepStars(s.id) >= 3 && !stepCrown(s.id);
+const crownAllowed = s => !s.chk && !s.mist && !s.mix10 && stepStars(s.id) >= 3 && !stepCrown(s.id);
 
 
 // ---- learn first: short illustrated pages that explain a new idea before its first lesson. Tap a key to hear it.
@@ -4880,6 +4933,27 @@ TEACH.s8 = [
   ['Left hand, bass clef', () => `<p>Now the <b>left hand</b>: little finger on the C below middle C, then one finger per key up to G (5 C, 4 D, 3 E, 2 F, 1 G).</p>
     ${lnStaff([48, 50, 52, 53, 55], 'bass')}${lnPlays(lnPlay('C D E F G', [48, 50, 52, 53, 55]))}`],
 ];
+TEACH.s9 = [
+  ['A sharp for the whole piece', () => `<p>The <b>♯</b> on the top line right after the clef is the <b>key signature</b> of G major. It means <b>every F is played as F♯</b>, the black key just above F, for the whole piece, even though the notes themselves have no sharp written next to them.</p>
+    ${lnStaff([67, 65, 67], 'treble', false)}${lnPlays(lnPlay('G F♯ G', [67, 66, 67]))}
+    <p>Here the right hand sits around G: D E F♯ G A B C D.</p>`,
+    () => Q('In G major, a note on the bottom space of the treble staff is played as…', ['F♯', 'F', 'G'], 'The key signature turns every F into F♯.')],
+];
+TEACH.s10 = [
+  ['A flat for the whole piece', () => `<p>The <b>♭</b> on the middle line is the key signature of F major: <b>every B is played as B♭</b>, the black key just below B.</p>
+    ${lnPlays(lnPlay('A B♭ C', [69, 70, 72]))}
+    <p>The right hand stays between C and C. Watch for the notes on the middle line: they’re B♭.</p>`,
+    () => Q('In F major, the note on the middle line of the treble staff is…', ['B♭', 'B', 'A'], 'The ♭ on the middle line flattens every B.')],
+];
+TEACH.s11 = [
+  ['Two hands, two jobs', () => `<p>Now both staves at once. The <b>left hand</b> holds one long note per bar, a whole note, while the <b>right hand</b> plays the tune.</p>
+    ${lnGrand([64, 65, 67], [48])}${lnPlays(lnPlay('Together', [48, 64], 'chord'))}
+    <p>Read down the music like a column: whatever is lined up vertically starts together. Put the left-hand note down on beat 1, keep it held, and let the right hand move on top.</p>`],
+];
+TEACH.s12 = [
+  ['The left hand moves too', () => `<p>Now the left hand changes note halfway through each bar: two half notes, on beats 1 and 3. The right hand still plays the tune.</p>
+    <p>Count “1, 2, 3, 4” out loud: the left hand only moves on <b>1</b> and <b>3</b>, so check what the right hand does on those beats first.</p>`],
+];
 TEACH.u5e = [
   ['Both hands at once', () => `<p>Piano music is written on the <b>grand staff</b>: treble for the right hand, bass for the left, read <b>top and bottom together</b>. Notes lined up one above the other are played at the same time.</p>
     ${lnGrand([67], [48])}${lnPlays(lnPlay('Together', [48, 67], 'chord'))}
@@ -5090,6 +5164,28 @@ function learnHTML(){
 }
 
 // ---- a lesson: 10 questions from the step's mix, one after another, each asked the way its game asks it ----
+// a mix picked for you: mistakes, steps to refresh, weak notes, sight-reading and what's next (about 24 questions)
+const MIX_N = 24;
+function mixQs(){
+  const out = [], add = q => { if (q && out.length < MIX_N) out.push(q); }, cur = pathCurrent();
+  const pick = s => { if (!s || s.chk) return null; let r = rnd(s.mix.reduce((a, m) => a + m[2], 0)); for (const m of s.mix) if ((r -= m[2]) < 0) return [m[0], m[1], undefined, undefined, m[3]]; };
+  mistakesPool().slice(0, 5).forEach(m => add([m.type, m.level, m.item, m.pc, undefined, 1])); // the 1: put right first time, it leaves Your mistakes
+  const done = PATH_STEPS.filter(s => !s.chk && stepDone(s)), faded = done.filter(stepFaded);
+  [...shuffle(faded), ...shuffle(done.filter(s => !faded.includes(s)))].slice(0, 3).forEach(s => { add(pick(s)); add(pick(s)); });
+  const reached = t => PATH_STEPS.filter(s => s.mix && s.mix[0][0] === t && (stepDone(s) || s === cur)).map(s => s.mix[0][1]);
+  const rl = Math.max(0, ...reached('read').filter(l => !GAME_LEVELS.read[l].grand));
+  Object.keys(readWeak(rl)).slice(0, 3).forEach(k => { const [clef, n] = k.split(':'); if (clef !== 'grand') add(['read', rl, {clef, n: +n}]); });
+  const sv = reached('sight');
+  if (sv.length) for (let k = 0; k < 4; k++) add(['sight', k < 2 ? Math.max(...sv) : sv[rnd(sv.length)]]);
+  for (let k = 0; out.length < MIX_N && k < 60; k++) add(cur && !cur.chk ? pick(cur) : cur ? checkpointQs(cur)[0] : done.length ? pick(done[rnd(done.length)]) : null);
+  return shuffle(out);
+}
+function mixCard(){
+  const doneT = S.drills.some(x => x.type === 'lesson' && x.step === 'mix' && x.date === key(today()));
+  return `<div class="card pm-card"><div class="row between"><b>⚡ Today’s 10 minutes</b>${doneT ? '<span class="xp-chip ok">✅ done today</span>' : ''}</div>
+    <div class="tiny muted" style="margin:4px 0 10px">A mix picked for you: your mistakes, steps to refresh, weak notes, sight-reading and what’s next. ${MIX_N} questions.</div>
+    <button class="btn" style="width:100%" data-act="lsStart" data-v="mix">${doneT ? 'Another round' : '⚡ Start the mix'}</button></div>`;
+}
 function lessonStart(id, crown, skipLearn){
   let s = PATH_STEPS.find(x => x.id === id), qs;
   if (s && !crown && !skipLearn && TEACH[id] && !learned(id) && !stepDone(s)) return lnOpen(id, {start: id});
@@ -5097,6 +5193,10 @@ function lessonStart(id, crown, skipLearn){
     const pool = mistakesPool(); if (pool.length < MISTAKES_MIN) return toast('No mistakes to review right now');
     s = {id, name: 'Your mistakes', mist: true, unit: (pathCurrent() || PATH_STEPS[PATH_STEPS.length - 1]).unit};
     qs = shuffle(pool.slice(0, 10).map(m => [m.type, m.level, m.item, m.pc]));
+  }
+  if (id === 'mix') {
+    qs = mixQs(); if (qs.length < 5) return toast('Do a few lessons on the path first');
+    s = {id, name: 'Today’s 10 minutes', mix10: true, unit: (pathCurrent() || PATH_STEPS[PATH_STEPS.length - 1]).unit};
   }
   if (!s) return;
   audioUnlock();
@@ -5129,7 +5229,7 @@ function lessonReveal(d, firstTry, ok){
   const L = d.lesson; L.times.push(performance.now() - d.shown); L.budget += qLimit(d) * 1000;
   const m = {type: d.type, level: d.level, item: d.item, ...(d.type === 'ear' && d.mode === 'note' ? {pc: d.pc} : {})};
   let xp = 0;
-  if (firstTry) { L.first++; L.combo++; L.best = Math.max(L.best, L.combo); xp = 2 + (L.combo >= 3 ? 1 : 0); if (L.step.mist) L.fixed.push(mKey(m)); }
+  if (firstTry) { L.first++; L.combo++; L.best = Math.max(L.best, L.combo); xp = 2 + (L.combo >= 3 ? 1 : 0); if (L.step.mist || (L.step.mix10 && L.qs[L.i - 1] && L.qs[L.i - 1][5])) L.fixed.push(mKey(m)); }
   else { L.combo = 0; xp = ok ? 1 : 0; if (d.item && L.missed.length < 10) L.missed.push(m); }
   L.xp += xp; if (xp) d.msg += ` · +${xp} XP`;
   setTimeout(() => { if (TR.d === d && TR.L === L) lessonNext(); }, firstTry ? 1000 : 1800);
@@ -5186,7 +5286,7 @@ function lessonResultHTML(d){
     : d.score < d.total ? `👑 A crown needs all ${d.total} right first time. You got ${d.score}.` : `👑 All right, but a little slow: ${secs(L.used)} of ${secs(L.budget)} allowed.`}</div>` : '';
   return `<div class="pm-top"><span></span><span class="row" style="gap:6px">${pianoPill()}<button class="btn icon ghost" data-act="trClose" aria-label="Close trainer">${icon('x')}</button></span></div>
     <div class="ls-done">
-      <div class="tiny muted" style="letter-spacing:.08em;font-weight:700">${L.crown ? 'CROWN RUN' : s.mist ? 'MISTAKES REVIEW' : s.chk ? `UNIT ${s.unit + 1} CHECKPOINT` : 'LESSON COMPLETE'}</div>
+      <div class="tiny muted" style="letter-spacing:.08em;font-weight:700">${L.crown ? 'CROWN RUN' : s.mist ? 'MISTAKES REVIEW' : s.mix10 ? 'TODAY’S 10 MINUTES' : s.chk ? `UNIT ${s.unit + 1} CHECKPOINT` : 'LESSON COMPLETE'}</div>
       <h1 style="margin:4px 0 2px">${title}</h1>
       <div class="muted small">${esc(s.name)} · ${d.total} questions</div>
       <div class="tr-stars" style="margin:16px 0 4px;font-size:46px" aria-label="${L.crowned ? 'Crown' : d.st + ' of 3 stars'}">${L.crowned ? '👑' : starText(d.st)}</div>
@@ -5199,9 +5299,9 @@ function lessonResultHTML(d){
     </div>
     ${d.hit ? (() => { const r = goalRun(); return `<div class="card pm-card goal-hit"><div class="tiny muted" style="letter-spacing:.06em">TODAY’S TRAIN GOAL</div><h3>🎉 Goal met: ${r.g} XP</h3><div class="small">🔥 <b>${r.cur}-day goal streak</b>${r.cur >= r.best && r.cur > 1 ? ' · your best yet' : ` · best ${r.best}`}</div>${goalDots()}<div class="tiny muted">${r.met} goal${r.met === 1 ? '' : 's'} met in all · see your trophies in Stats</div></div>`; })() : (() => { const g = xpGoal(), t = xpOn(key(today())), met = t >= g; return `<div class="card pm-card"><div class="row between small"><b>Today’s Train goal</b><span class="xp-chip ${met ? 'ok' : ''}">${met ? '✅ Met · ' : ''}${t} / ${g} XP</span></div><div class="xp-bar ${met ? 'ok' : ''}" style="margin-bottom:0"><i style="width:${Math.min(100, t / g * 100)}%"></i></div></div>`; })()}
     ${crownLine}
-    ${s.mist ? `<div class="tiny muted" style="text-align:center">${d.L.fixed.length} fixed (right first time): they leave the list. ${d.total - d.L.fixed.length ? 'The rest stay for next time.' : ''}</div>` : ''}
+    ${s.mist || (s.mix10 && d.L.fixed.length) ? `<div class="tiny muted" style="text-align:center">${s.mix10 ? `${d.L.fixed.length} of your mistakes fixed: ${d.L.fixed.length > 1 ? 'they leave' : 'it leaves'} the list.` : `${d.L.fixed.length} fixed (right first time): they leave the list. ${d.total - d.L.fixed.length ? 'The rest stay for next time.' : ''}`}</div>` : ''}
     ${d.opened ? `<div class="nudge small">🎉 ${s.chk ? `<b>Unit ${s.unit + 2} is open:</b> ${esc(PATH[d.opened.unit].name)}` : `<b>Next up:</b> ${esc(d.opened.name)}`}</div>`
-      : d.st < PASS_STARS && !s.mist && !L.crown ? `<div class="tiny muted" style="text-align:center">7 of 10 right first time opens the next step. Try again: the questions change each time.</div>` : ''}
+      : d.st < PASS_STARS && !s.mist && !s.mix10 && !L.crown ? `<div class="tiny muted" style="text-align:center">7 of 10 right first time opens the next step. Try again: the questions change each time.</div>` : ''}
     ${!L.crown && crownAllowed(s) ? `<button class="btn big crown-btn" data-act="lsCrown" data-v="${s.id}">👑 Go for the crown</button>` : ''}
     <div class="ls-btns"><button class="btn big" data-act="${L.crown ? 'lsCrown' : 'lsStart'}" data-v="${s.id}">Try again</button><button class="btn primary big" data-act="lsHome">Continue</button></div></div>`;
 }
