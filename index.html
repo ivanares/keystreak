@@ -1184,7 +1184,8 @@ function weekRecap(ws){
   const pf = key(addDays(ws, -7)), pt = key(addDays(ws, -1)), prevMins = S.sessions.filter(s => s.date >= pf && s.date <= pt).reduce((a, s) => a + s.minutes, 0);
   const dr = S.drills.filter(x => inW(x.date)), r = goalRun(), days7 = Array.from({length: 7}, (_, i) => key(addDays(ws, i)));
   const slips = {};
-  dr.forEach(x => (x.miss || []).forEach(m => { const l = mLabel(m); if (l) slips[l] = (slips[l] || 0) + 1; }));
+  // free play keeps a count in miss, lessons keep the questions
+  dr.forEach(x => (Array.isArray(x.miss) ? x.miss : []).forEach(m => { const l = mLabel(m); if (l) slips[l] = (slips[l] || 0) + 1; }));
   const quiet = S.unlocked._tiers;
   return {from, to, mins, prevMins, days: new Set(list.map(s => s.date)).size,
     goals: days7.filter(k => k <= key(today()) && (r.m[k] || 0) >= r.gOf(k)).length, xp: dr.reduce((a, x) => a + (x.xp || 0), 0),
@@ -1215,7 +1216,7 @@ function recapToday(){
   if ((today().getDay() + 6) % 7 > 2) return '';
   const ws = addDays(weekStart(today()), -7);
   try { if (localStorage.getItem(RECAP_KEY) === key(ws)) return ''; } catch (e) {}
-  return recapHTML(ws, true);
+  try { return recapHTML(ws, true); } catch (e) { console.error(e); return ''; } // never let the recap stop Today from showing
 }
 function pathTally(){ // finished units, steps with three stars, crowns
   let units = 0, stars3 = 0, crowns = 0;
@@ -6771,7 +6772,9 @@ function render(scrollTop){
     ${tab !== 'today' && c.st.cur ? `<span class="row small" style="gap:4px;font-weight:700;color:var(--accent)">${FLAME('alive').replace('class="flame','style="width:22px;height:22px" class="flame')} ${c.st.cur}</span>` : ''}
     ${syncOn() ? `<button class="btn icon ghost sync-ind" id="syncInd" data-act="syncNow" data-state="${syncState}" title="${esc(syncText())}" aria-label="Sync now">${icon('cloud')}</button>` : ''}
   </div>`;
-  document.getElementById('view').innerHTML = VIEWS[tab]();
+  let html;
+  try { html = VIEWS[tab](); } catch (e) { console.error(e); html = `<div class="card empty-state small">This screen couldn’t load. Please tell the developer: ${esc(String((e && e.message) || e))}</div>`; }
+  document.getElementById('view').innerHTML = html;
   if (S.timer) VIEWER = null;
   const pm = S.timer && !pmHidden, viewing = !S.timer && !!VIEWER;
   swapView(document.getElementById('pmRoot'), S.timer ? (pm ? practiceHTML() : pillHTML()) : viewing ? viewerHTML() : '');
